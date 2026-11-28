@@ -1,5 +1,5 @@
 {
-  description = "Sovereign TUI Game Manager & Launcher for Linux (Zero-Bloat)";
+  description = "DAIRN GAME STATION, a Linux terminal gaming platform built on gamectl";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -40,7 +40,7 @@
 
           meta = with pkgs.lib; {
             description = "Native Rust Steam CDN depot downloader for gamectl";
-            homepage = "https://github.com/zyekhabdul/gamectl";
+            homepage = "https://github.com/DAIRN-Universe/uki-game-station";
             license = licenses.gpl2Only;
             platforms = platforms.linux;
             mainProgram = "gamectl-depot-dl";
@@ -57,6 +57,8 @@
             mkdir -p $out/bin $out/share/bash-completion/completions $out/share/applications $out/share/doc/gamectl $out/share/licenses/gamectl
             cp bin/gamectl $out/bin/gamectl
             chmod +x $out/bin/gamectl
+            cp bin/dgs $out/bin/dgs
+            chmod +x $out/bin/dgs
             ln -sf ${depotDl}/bin/gamectl-depot-dl $out/bin/gamectl-depot-dl
             wrapProgram $out/bin/gamectl \
               --prefix PATH : "$out/bin:${pkgs.lib.makeBinPath runtimeDeps}"
@@ -64,15 +66,17 @@
 
             cp completions/gamectl.bash $out/share/bash-completion/completions/gamectl
             ln -sf gamectl $out/share/bash-completion/completions/game
+            ln -sf gamectl $out/share/bash-completion/completions/dgs
 
             cp gamectl.desktop $out/share/applications/gamectl.desktop
+            cp dgs.desktop $out/share/applications/dgs.desktop
             cp README.md $out/share/doc/gamectl/
             cp LICENSE $out/share/licenses/gamectl/LICENSE
           '';
 
           meta = with pkgs.lib; {
-            description = "Sovereign TUI Game Manager & Launcher for Linux (Zero-Bloat)";
-            homepage = "https://github.com/zyekhabdul/gamectl";
+            description = "DAIRN GAME STATION, a Linux terminal gaming platform built on gamectl";
+            homepage = "https://github.com/DAIRN-Universe/uki-game-station";
             license = [ licenses.mit licenses.gpl2Only ];
             platforms = platforms.linux;
             mainProgram = "gamectl";

@@ -1,8 +1,8 @@
 pkgbase = gamectl
-	pkgdesc = Sovereign TUI Game Manager & Launcher for Linux (Zero-Bloat)
+	pkgdesc = DAIRN GAME STATION, a Linux terminal gaming platform built on gamectl
 	pkgver = 1.5.0
 	pkgrel = 1
-	url = https://github.com/zyekhabdul/gamectl
+	url = https://github.com/DAIRN-Universe/uki-game-station
 	arch = x86_64
 	arch = aarch64
 	license = MIT
@@ -24,7 +24,7 @@ pkgbase = gamectl
 	optdepends = mangohud: On-screen performance overlay and frame limiter
 	optdepends = python-ruamel-yaml: Preserves indentation in YAML configs
 	optdepends = umu-launcher: Unified Linux compatibility runner
-	source = gamectl-1.5.0.tar.gz::https://github.com/zyekhabdul/gamectl/archive/refs/tags/v1.5.0.tar.gz
+	source = gamectl-1.5.0.tar.gz::https://github.com/DAIRN-Universe/uki-game-station/archive/refs/heads/main.tar.gz
 	sha256sums = SKIP
 
 pkgname = gamectl

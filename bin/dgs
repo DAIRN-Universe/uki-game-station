@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# DAIRN GAME STATION entry point backed by the compatible gamectl runtime.
+set -euo pipefail
+
+DGS_BIN_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+
+if [ "$#" -eq 0 ]; then
+    exec "$DGS_BIN_DIR/gamectl" dashboard
+fi
+
+exec "$DGS_BIN_DIR/gamectl" "$@"

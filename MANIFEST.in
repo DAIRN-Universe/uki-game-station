@@ -1,3 +1,6 @@
 include README.md
 include LICENSE
 include src/gamectl_runner/bin/gamectl
+include bin/dgs
+include dgs.desktop
+include DGS-01.md

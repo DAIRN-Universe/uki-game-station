@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# gamectl - Turnkey Installer (Local Repository & Piped Web Execution)
+# DAIRN GAME STATION - Turnkey Installer (Local Repository & Piped Web Execution)
 # ==============================================================================
 # Usage:
 #   Local Clone:    ./install.sh [--dry-run] [--force]
-#   Piped Remote:   curl -fsSL https://raw.githubusercontent.com/zyekhabdul/gamectl/main/install.sh | bash
-#   Piped Dry-Run:  curl -fsSL https://raw.githubusercontent.com/zyekhabdul/gamectl/main/install.sh | bash -s -- --dry-run
+#   Piped Remote:   curl -fsSL https://raw.githubusercontent.com/DAIRN-Universe/uki-game-station/main/install.sh | bash
+#   Piped Dry-Run:  curl -fsSL https://raw.githubusercontent.com/DAIRN-Universe/uki-game-station/main/install.sh | bash -s -- --dry-run
 # ==============================================================================
 set -euo pipefail
 
@@ -14,8 +14,8 @@ CONFIG_DIR="$HOME/.config/gamectl"
 COMPLETION_DIR="$HOME/.local/share/bash-completion/completions"
 APP_DIR="$HOME/.local/share/applications"
 
-REPO_RAW_URL="${GAMECTL_RAW_URL:-https://raw.githubusercontent.com/zyekhabdul/gamectl/main}"
-RELEASE_BASE_URL="${GAMECTL_RELEASE_URL:-https://github.com/zyekhabdul/gamectl/releases/latest/download}"
+REPO_RAW_URL="${GAMECTL_RAW_URL:-https://raw.githubusercontent.com/DAIRN-Universe/uki-game-station/main}"
+RELEASE_BASE_URL="${GAMECTL_RELEASE_URL:-https://github.com/DAIRN-Universe/uki-game-station/releases/latest/download}"
 
 DRY_RUN=false
 FORCE=false
@@ -47,7 +47,7 @@ while [ $# -gt 0 ]; do
 done
 
 if [ "$DRY_RUN" = true ]; then
-    echo "[INFO] Running gamectl installer in DRY-RUN mode (Simulation only)."
+    echo "[INFO] Running DAIRN GAME STATION installer in DRY-RUN mode (Simulation only)."
 fi
 
 # Detect local repository execution vs piped remote execution
@@ -55,6 +55,7 @@ SCRIPT_SOURCE="${BASH_SOURCE[0]:-}"
 IS_LOCAL=false
 SRC_DIR=""
 SRC_BIN=""
+SRC_DGS=""
 SRC_DEPOT_DL=""
 
 if [ -n "$SCRIPT_SOURCE" ] && [ "$SCRIPT_SOURCE" != "bash" ] && [ -f "$SCRIPT_SOURCE" ]; then
@@ -62,6 +63,7 @@ if [ -n "$SCRIPT_SOURCE" ] && [ "$SCRIPT_SOURCE" != "bash" ] && [ -f "$SCRIPT_SO
     if [ -f "$SRC_DIR/bin/gamectl" ] || [ -f "$SRC_DIR/scripts/build.sh" ]; then
         IS_LOCAL=true
         SRC_BIN="$SRC_DIR/bin/gamectl"
+        SRC_DGS="$SRC_DIR/bin/dgs"
         SRC_DEPOT_DL="$SRC_DIR/bin/gamectl-depot-dl"
         SRC_CORE_BIN="$SRC_DIR/bin/gamectl-core"
     fi
@@ -303,9 +305,10 @@ verify_release_sha256() {
     [ "$actual" = "$expected" ]
 }
 
-# Install standalone binary and aliases
+# Install DGS and compatible gamectl commands
 if [ "$DRY_RUN" = true ]; then
     echo "[INFO] [DRY-RUN] Would install executable to: $BIN_DIR/gamectl"
+    echo "[INFO] [DRY-RUN] Would install DAIRN GAME STATION entry point to: $BIN_DIR/dgs"
     echo "[INFO] [DRY-RUN] Would create shorthand symlink: $BIN_DIR/game -> gamectl"
     if [ "$IS_LOCAL" = true ]; then
         if [ -n "$SRC_DEPOT_DL" ] && [ -f "$SRC_DEPOT_DL" ]; then
@@ -325,6 +328,10 @@ else
         chmod +x "$SRC_BIN"
         ln -sf "$SRC_BIN" "$BIN_DIR/gamectl"
         ln -sf "$SRC_BIN" "$BIN_DIR/game"
+        if [ -f "$SRC_DGS" ]; then
+            chmod +x "$SRC_DGS"
+            ln -sf "$SRC_DGS" "$BIN_DIR/dgs"
+        fi
         if [ -f "$SRC_DEPOT_DL" ]; then
             chmod +x "$SRC_DEPOT_DL"
             ln -sf "$SRC_DEPOT_DL" "$BIN_DIR/gamectl-depot-dl"
@@ -340,6 +347,9 @@ else
         curl -fsSL "$REPO_RAW_URL/bin/gamectl" -o "$BIN_DIR/gamectl"
         chmod +x "$BIN_DIR/gamectl"
         ln -sf "$BIN_DIR/gamectl" "$BIN_DIR/game"
+        echo "[INFO] Downloading DAIRN GAME STATION entry point from $REPO_RAW_URL/bin/dgs..."
+        curl -fsSL "$REPO_RAW_URL/bin/dgs" -o "$BIN_DIR/dgs"
+        chmod +x "$BIN_DIR/dgs"
         depot_asset="$(detect_depot_dl_asset 2>/dev/null || true)"
         if [ -z "$depot_asset" ]; then
             echo "[WARN] No prebuilt gamectl-depot-dl release asset for architecture $(uname -m). Clone repo and run ./scripts/build-depot-dl.sh." >&2
@@ -372,21 +382,24 @@ else
             fi
         fi
     fi
-    echo "[VERIFIED] Binary installed: $BIN_DIR/gamectl (alias: $BIN_DIR/game)"
+    echo "[VERIFIED] Commands installed: $BIN_DIR/dgs, $BIN_DIR/gamectl (alias: $BIN_DIR/game)"
 fi
 
 # Install shell autocompletion
 if [ "$DRY_RUN" = true ]; then
     echo "[INFO] [DRY-RUN] Would install bash completion to: $COMPLETION_DIR/gamectl"
+    echo "[INFO] [DRY-RUN] Would enable bash completion for: dgs"
 else
     mkdir -p "$COMPLETION_DIR"
     if [ "$IS_LOCAL" = true ] && [ -f "$SRC_DIR/completions/gamectl.bash" ]; then
         ln -sf "$SRC_DIR/completions/gamectl.bash" "$COMPLETION_DIR/gamectl"
         ln -sf "$COMPLETION_DIR/gamectl" "$COMPLETION_DIR/game"
+        ln -sf "$COMPLETION_DIR/gamectl" "$COMPLETION_DIR/dgs"
     else
         echo "[INFO] Downloading bash completion script..."
         curl -fsSL "$REPO_RAW_URL/completions/gamectl.bash" -o "$COMPLETION_DIR/gamectl"
         ln -sf "$COMPLETION_DIR/gamectl" "$COMPLETION_DIR/game"
+        ln -sf "$COMPLETION_DIR/gamectl" "$COMPLETION_DIR/dgs"
     fi
     echo "[VERIFIED] Shell completion installed: $COMPLETION_DIR/gamectl"
 fi
@@ -394,6 +407,7 @@ fi
 # Install desktop application launcher
 if [ "$DRY_RUN" = true ]; then
     echo "[INFO] [DRY-RUN] Would install FreeDesktop launcher to: $APP_DIR/gamectl.desktop"
+    echo "[INFO] [DRY-RUN] Would install DAIRN GAME STATION launcher to: $APP_DIR/dgs.desktop"
 else
     mkdir -p "$APP_DIR"
     if [ "$IS_LOCAL" = true ] && [ -f "$SRC_DIR/gamectl.desktop" ]; then
@@ -402,10 +416,17 @@ else
         echo "[INFO] Downloading FreeDesktop launcher entry..."
         curl -fsSL "$REPO_RAW_URL/gamectl.desktop" -o "$APP_DIR/gamectl.desktop"
     fi
+    if [ "$IS_LOCAL" = true ] && [ -f "$SRC_DIR/dgs.desktop" ]; then
+        cp "$SRC_DIR/dgs.desktop" "$APP_DIR/dgs.desktop"
+    else
+        echo "[INFO] Downloading DAIRN GAME STATION launcher entry..."
+        curl -fsSL "$REPO_RAW_URL/dgs.desktop" -o "$APP_DIR/dgs.desktop"
+    fi
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database "$APP_DIR" >/dev/null 2>&1 || true
     fi
     echo "[VERIFIED] Desktop application entry installed: $APP_DIR/gamectl.desktop"
+    echo "[VERIFIED] Desktop application entry installed: $APP_DIR/dgs.desktop"
 fi
 
 # Verify Manifest Harvester & CDN tools

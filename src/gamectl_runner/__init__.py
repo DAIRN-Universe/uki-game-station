@@ -28,12 +28,11 @@ def get_bundled_bin() -> Path:
     raise FileNotFoundError("gamectl: bundled standalone executable not found")
 
 
-def main() -> None:
-    """Entrypoint executing bundled gamectl binary via bash."""
+def _run(args: list[str], command: str) -> None:
     try:
         bin_path = get_bundled_bin()
     except FileNotFoundError as err:
-        sys.stderr.write(f"Error: {err}\n")
+        sys.stderr.write(f"{command}: {err}\n")
         sys.exit(1)
 
     # Ensure executable permissions
@@ -45,10 +44,20 @@ def main() -> None:
 
     # Delegate directly to bash, replacing current process
     try:
-        os.execvp("bash", ["bash", str(bin_path), *sys.argv[1:]])
+        os.execvp("bash", ["bash", str(bin_path), *args])
     except FileNotFoundError:
-        sys.stderr.write("gamectl: 'bash' executable required but not found in PATH\n")
+        sys.stderr.write(f"{command}: 'bash' executable required but not found in PATH\n")
         sys.exit(1)
+
+
+def main() -> None:
+    """Entrypoint executing the compatible gamectl CLI via bash."""
+    _run(sys.argv[1:], "gamectl")
+
+
+def dgs_main() -> None:
+    """Entrypoint opening the existing gamectl dashboard by default."""
+    _run(sys.argv[1:] or ["dashboard"], "dgs")
 
 
 if __name__ == "__main__":

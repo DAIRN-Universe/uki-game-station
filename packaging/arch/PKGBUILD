@@ -3,9 +3,9 @@
 pkgname=gamectl
 pkgver=1.5.0
 pkgrel=1
-pkgdesc="Sovereign TUI Game Manager & Launcher for Linux (Zero-Bloat)"
+pkgdesc="DAIRN GAME STATION, a Linux terminal gaming platform built on gamectl"
 arch=('x86_64' 'aarch64')
-url="https://github.com/zyekhabdul/gamectl"
+url="https://github.com/DAIRN-Universe/uki-game-station"
 license=('MIT' 'GPL-2.0-only')
 makedepends=('cargo')
 depends=(
@@ -28,16 +28,17 @@ optdepends=(
     'python-ruamel-yaml: Preserves indentation in YAML configs'
     'umu-launcher: Unified Linux compatibility runner'
 )
-source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+# The fork has no release tags yet; switch this source to a tagged archive when one is published.
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/heads/main.tar.gz")
 sha256sums=('SKIP')
 
 prepare() {
-    cd "$srcdir/$pkgname-$pkgver/crates/depot-dl"
+    cd "$srcdir/uki-game-station-main/crates/depot-dl"
     cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
 }
 
 build() {
-    cd "$srcdir/$pkgname-$pkgver"
+    cd "$srcdir/uki-game-station-main"
     ./scripts/build.sh
     cd crates/depot-dl
     export CARGO_TARGET_DIR=target
@@ -45,19 +46,22 @@ build() {
 }
 
 package() {
-    cd "$srcdir/$pkgname-$pkgver"
+    cd "$srcdir/uki-game-station-main"
 
     # Install standalone executable and shorthand alias
     install -Dm755 bin/gamectl "$pkgdir/usr/bin/gamectl"
+    install -Dm755 bin/dgs "$pkgdir/usr/bin/dgs"
     install -Dm755 crates/depot-dl/target/release/gamectl-depot-dl "$pkgdir/usr/bin/gamectl-depot-dl"
     ln -sf gamectl "$pkgdir/usr/bin/game"
 
     # Install shell autocompletion
     install -Dm644 completions/gamectl.bash "$pkgdir/usr/share/bash-completion/completions/gamectl"
     ln -sf gamectl "$pkgdir/usr/share/bash-completion/completions/game"
+    ln -sf gamectl "$pkgdir/usr/share/bash-completion/completions/dgs"
 
     # Install FreeDesktop desktop application entry
     install -Dm644 gamectl.desktop "$pkgdir/usr/share/applications/gamectl.desktop"
+    install -Dm644 dgs.desktop "$pkgdir/usr/share/applications/dgs.desktop"
 
     # Install documentation and license
     install -Dm644 -t "$pkgdir/usr/share/doc/$pkgname" README.md docs/GUIDE.md docs/ARCHITECTURE.md

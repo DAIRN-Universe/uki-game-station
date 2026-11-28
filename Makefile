@@ -1,7 +1,7 @@
 .PHONY: help build build-depot-dl build-core test lint clean distclean pkg-deb pkg-aur pkg-all install uninstall
 
 help:
-	@echo "gamectl - Sovereign TUI Game Manager & Launcher for Linux"
+	@echo "DAIRN GAME STATION - Linux Terminal Gaming Platform (gamectl compatible)"
 	@echo ""
 	@echo "Usage:"
 	@echo "  make build          - Compile modular sources into standalone bin/gamectl"
@@ -37,7 +37,7 @@ test:
 	python3 -m unittest discover -s tests -p "test_*.py" -v
 
 lint:
-	@set -e; for file in src/*.sh src/*/*.sh bin/gamectl install.sh scripts/*.sh packaging/debian/*.sh packaging/scripts/*.sh tests/*.sh completions/*.bash; do \
+	@set -e; for file in src/*.sh src/*/*.sh bin/gamectl bin/dgs install.sh scripts/*.sh packaging/debian/*.sh packaging/scripts/*.sh tests/*.sh completions/*.bash; do \
 		bash -n "$$file"; \
 	done; \
 	if command -v shellcheck >/dev/null 2>&1; then \
@@ -71,9 +71,9 @@ install:
 	./install.sh
 
 uninstall:
-	rm -f $(HOME)/.local/bin/gamectl $(HOME)/.local/bin/game $(HOME)/.local/bin/gamectl-depot-dl $(HOME)/.local/bin/gamectl-core
-	rm -f $(HOME)/.local/share/bash-completion/completions/gamectl $(HOME)/.local/share/bash-completion/completions/game
-	rm -f $(HOME)/.local/share/applications/gamectl.desktop
+	rm -f $(HOME)/.local/bin/dgs $(HOME)/.local/bin/gamectl $(HOME)/.local/bin/game $(HOME)/.local/bin/gamectl-depot-dl $(HOME)/.local/bin/gamectl-core
+	rm -f $(HOME)/.local/share/bash-completion/completions/dgs $(HOME)/.local/share/bash-completion/completions/gamectl $(HOME)/.local/share/bash-completion/completions/game
+	rm -f $(HOME)/.local/share/applications/dgs.desktop $(HOME)/.local/share/applications/gamectl.desktop
 
 clean:
 	rm -rf packaging/debian/build_deb packaging/debian/*.deb packaging/arch/*.pkg.tar* packaging/aur-git/*.pkg.tar* packaging/aur-git/src packaging/aur-git/pkg src/gamectl.egg-info src/gamectl_runner/bin src/gamectl_runner/__pycache__

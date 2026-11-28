@@ -42,12 +42,10 @@ Architecture: ${PKG_ARCH}
 Depends: bash (>= 4.4), curl, file, fzf, jq, openssh-client, python3, rsync, unzip, zip
 Recommends: bubblewrap, gamemode, mangohud, gamescope, python3-ruamel.yaml
 Maintainer: Zyekh Abdul <zyekhabdulqadirjailani@gmail.com>
-Homepage: https://github.com/zyekhabdul/gamectl
-Description: Sovereign TUI Game Manager & Launcher for Linux (Zero-Bloat)
- gamectl is a lightweight, standalone Terminal User Interface (TUI) game manager and launcher designed for
- Linux workstations and handhelds. It manages, launches, and synchronizes
- standalone portable games with zero dependency on heavyweight graphical
- client runtimes. Includes shorthand alias 'game'.
+Homepage: https://github.com/DAIRN-Universe/uki-game-station
+Description: DAIRN GAME STATION, a Linux terminal gaming platform
+ DGS is built on gamectl and retains the existing gamectl CLI commands.
+ Provides the dgs entry point and the compatible gamectl and game commands.
 EOF
 
 # Ensure binary bundle is up-to-date
@@ -58,6 +56,7 @@ fi
 # Install standalone binary and aliases
 cp "$PROJECT_ROOT/bin/gamectl" "$WORK_DIR/usr/bin/gamectl"
 chmod 755 "$WORK_DIR/usr/bin/gamectl"
+install -Dm755 "$PROJECT_ROOT/bin/dgs" "$WORK_DIR/usr/bin/dgs"
 if [ -f "$PROJECT_ROOT/bin/gamectl-depot-dl" ]; then
     cp "$PROJECT_ROOT/bin/gamectl-depot-dl" "$WORK_DIR/usr/bin/gamectl-depot-dl"
     chmod 755 "$WORK_DIR/usr/bin/gamectl-depot-dl"
@@ -68,10 +67,13 @@ ln -sf gamectl "$WORK_DIR/usr/bin/game"
 cp "$PROJECT_ROOT/completions/gamectl.bash" "$WORK_DIR/usr/share/bash-completion/completions/gamectl"
 chmod 644 "$WORK_DIR/usr/share/bash-completion/completions/gamectl"
 ln -sf gamectl "$WORK_DIR/usr/share/bash-completion/completions/game"
+ln -sf gamectl "$WORK_DIR/usr/share/bash-completion/completions/dgs"
 
 # Install desktop entry
 cp "$PROJECT_ROOT/gamectl.desktop" "$WORK_DIR/usr/share/applications/gamectl.desktop"
 chmod 644 "$WORK_DIR/usr/share/applications/gamectl.desktop"
+cp "$PROJECT_ROOT/dgs.desktop" "$WORK_DIR/usr/share/applications/dgs.desktop"
+chmod 644 "$WORK_DIR/usr/share/applications/dgs.desktop"
 
 # Install documentation and copyright (MIT for gamectl; GPL-2.0-only for gamectl-depot-dl)
 cp "$PROJECT_ROOT/README.md" "$WORK_DIR/usr/share/doc/$PKG_NAME/"
@@ -81,7 +83,7 @@ cp "$PROJECT_ROOT/LICENSE" "$WORK_DIR/usr/share/licenses/$PKG_NAME/LICENSE"
 cat << EOF > "$WORK_DIR/usr/share/doc/$PKG_NAME/copyright"
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: gamectl
-Source: https://github.com/zyekhabdul/gamectl
+Source: https://github.com/DAIRN-Universe/uki-game-station
 
 Files: *
 Copyright: 2026 Zyekh Abdul

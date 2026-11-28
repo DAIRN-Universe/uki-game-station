@@ -1,24 +1,23 @@
 <div align="center">
 
-# gamectl
+# DAIRN GAME STATION
 
-### Sovereign TUI Game Manager & Launcher for Linux Purists
+### A lightweight Linux terminal gaming platform powered by `gamectl`
 
-*A lightweight, standalone Steam replacement designed for long-term maintenance.*
+*Inspired by NES multicart menus. Үкі (Uki), the owl, is the DAIRN GAME STATION mascot.*
 
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20SteamDeck-blue?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/zyekhabdul/gamectl)
-[![Shell](https://img.shields.io/badge/Shell-POSIX%20Bash-4EAA25?style=for-the-badge&logo=gnu-bash&logoColor=white)](https://github.com/zyekhabdul/gamectl)
-[![PyPI](https://img.shields.io/badge/PyPI-gamectl-3775A9?style=for-the-badge&logo=pypi&logoColor=white)](https://pypi.org/project/gamectl/)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20SteamDeck-blue?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/DAIRN-Universe/uki-game-station)
+[![Shell](https://img.shields.io/badge/Shell-POSIX%20Bash-4EAA25?style=for-the-badge&logo=gnu-bash&logoColor=white)](https://github.com/DAIRN-Universe/uki-game-station)
 [![License](https://img.shields.io/badge/License-MIT-purple?style=for-the-badge)](LICENSE)
-[![Display](https://img.shields.io/badge/Compositor-Wayland%20%7C%20X11-orange?style=for-the-badge&logo=wayland&logoColor=white)](https://github.com/zyekhabdul/gamectl)
+[![Display](https://img.shields.io/badge/Compositor-Wayland%20%7C%20X11-orange?style=for-the-badge&logo=wayland&logoColor=white)](https://github.com/DAIRN-Universe/uki-game-station)
 [![Packaging](https://img.shields.io/badge/Packaging-Arch%20PKGBUILD%20%7C%20Universal-1793D1?style=for-the-badge&logo=arch-linux&logoColor=white)](packaging/arch/PKGBUILD)
 
 ```bash
-# Turnkey Instant Installation
-curl -fsSL https://raw.githubusercontent.com/zyekhabdul/gamectl/main/install.sh | bash
+# Install DAIRN GAME STATION from this fork
+curl -fsSL https://raw.githubusercontent.com/DAIRN-Universe/uki-game-station/main/install.sh | bash
 ```
 
-[Quickstart](#quick-installation) • [Project purpose](docs/SOVEREIGN_ORIGINAL_PURPOSE.md) • [Core Capabilities](#core-capabilities) • [Keyboard Shortcuts](#keyboard-shortcuts-reference) • [CLI Reference](#cli-command-reference) • [Ecosystems](#supported-ecosystems--handhelds) • [Architecture](docs/ARCHITECTURE.md)
+[Quickstart](#installation) • [Project purpose](docs/SOVEREIGN_ORIGINAL_PURPOSE.md) • [Core Capabilities](#core-capabilities) • [Keyboard Shortcuts](#keyboard-shortcuts-reference) • [CLI Reference](#cli-command-reference) • [Ecosystems](#supported-ecosystems--handhelds) • [Architecture](docs/ARCHITECTURE.md)
 
 </div>
 
@@ -38,9 +37,9 @@ curl -fsSL https://raw.githubusercontent.com/zyekhabdul/gamectl/main/install.sh 
 ╰──────────────────────────────────────────────┴───────────────────────────────────────────────────╯
 ```
 
-**gamectl** is a Steam replacement for managing, downloading, and launching supported games. Its goals are low resource use, standalone operation, and long-term stability. The core workflow does not require Steam Client or SLSsteam.
+**DAIRN GAME STATION (DGS)** is a text-first Linux gaming platform built on the existing `gamectl` project. In this Phase 1 foundation, `dgs` opens the established `gamectl` dashboard; the established `gamectl` command and its CLI remain available and unchanged. The animated NES-inspired menu and hardware monitor are later phases, not current features.
 
-It uses a native CLI/TUI, isolated runtime prefixes, local multiplayer configuration, and savegame snapshots. Follow [the project purpose](docs/SOVEREIGN_ORIGINAL_PURPOSE.md) when changing code or agent memory; legacy Steam bridge commands are not an implementation target or a fix for standalone failures.
+It uses the existing native CLI/TUI, isolated runtime prefixes, local multiplayer configuration, and savegame snapshots. The original `gamectl` project and its MIT notices remain attributed; follow [the project purpose](docs/SOVEREIGN_ORIGINAL_PURPOSE.md) when changing its standalone runtime. Legacy Steam bridge commands are not an implementation target or a fix for standalone failures.
 
 ---
 
@@ -110,66 +109,32 @@ The interactive TUI library navigation provides instantaneous single-keystroke o
 
 ---
 
-## Multi-Platform Installation
+## Installation
 
-### Option 1: Turnkey One-Liner (Universal Linux & Steam Deck)
+Use this fork's installer or its Nix flake to get DAIRN GAME STATION; third-party `gamectl` packages and upstream installer URLs may install the upstream project, not this fork.
+
+### Install from the DAIRN fork
 ```bash
-curl -fsSL https://raw.githubusercontent.com/zyekhabdul/gamectl/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/DAIRN-Universe/uki-game-station/main/install.sh | bash
 ```
 
-### Option 2: Arch Linux (AUR & AUR-Git)
+### Install from a local checkout
 ```bash
-# Release package:
-yay -S gamectl
-# or development branch (VCS):
-paru -S gamectl-git
-```
-
-### Option 3: Debian / Ubuntu (.deb Package)
-```bash
-# Build and install Debian package:
-make pkg-deb
-sudo dpkg -i packaging/debian/gamectl_1.5.0_amd64.deb
-sudo apt install -f
-```
-
-### Option 4: Homebrew Tap (Linux & macOS)
-```bash
-brew tap zyekhabdul/tap
-brew install gamectl
-```
-
-### Option 5: Nix Flake (NixOS / Declarative)
-```bash
-# Run directly without installation:
-nix run github:zyekhabdul/gamectl
-
-# Or add to your NixOS flake inputs:
-# inputs.gamectl.url = "github:zyekhabdul/gamectl";
-```
-
-### Option 6: Python Package (pipx & pip)
-```bash
-# Recommended for modern Linux (PEP 668):
-pipx install gamectl
-
-# Or inside standard virtualenv:
-pip install gamectl
-```
-
-### Option 7: Manual Source Clone & Turnkey Installer
-```bash
-git clone git@github.com:zyekhabdul/gamectl.git
-cd gamectl
+git clone https://github.com/DAIRN-Universe/uki-game-station.git
+cd uki-game-station
 ./install.sh
 ```
 
-The turnkey installer automatically executes:
-1. Compiles or symlinks standalone binary `gamectl` and shorthand alias `game` to `~/.local/bin/`.
-2. Scaffolds configuration directory and templates in `~/.config/gamectl/`.
-3. Installs shell completion script to `~/.local/share/bash-completion/completions/gamectl`.
-4. Registers FreeDesktop entry `gamectl.desktop` for Wayland/X11 application launchers (rofi, fuzzel, wofi, dmenu).
-5. Verifies runtime availability of manifest harvesting tools (curl, jq, zip, unzip) and compatibility templates.
+### Run with this fork's Nix flake
+```bash
+nix run github:DAIRN-Universe/uki-game-station
+# Or open the DGS entry point from a Nix shell:
+nix shell github:DAIRN-Universe/uki-game-station#gamectl -c dgs
+```
+
+The installer provides both `dgs` and the compatible `gamectl` / `game` commands. In this Phase 1 foundation, `dgs` opens the existing `gamectl` dashboard; the new animated menu is not implemented yet. It also installs the `DAIRN GAME STATION` desktop launcher while retaining the existing `gamectl` launcher.
+
+Debian packages can be built from this checkout with `make pkg-deb`. Third-party AUR, Homebrew, and PyPI listings are not maintained by this fork; verify their source before installing. The Nix flake commands above explicitly use this fork.
 
 ---
 
@@ -179,6 +144,7 @@ The turnkey installer automatically executes:
 
 ### 1. Interactive TUI Navigation
 ```bash
+dgs                  # Launch DAIRN GAME STATION (existing dashboard in Phase 1)
 gamectl               # Launch Master Dashboard Hub TUI
 gamectl library       # Open Game Library TUI directly (alias: list-ui)
 gamectl config        # Open global configuration editor (alias: configure)
@@ -407,8 +373,9 @@ gamectl scan-saves "$HOME/Games/WindowsGame"
 ## Project Structure
 
 ```text
-gamectl/
+uki-game-station/
 ├── bin/
+│   ├── dgs              # DAIRN GAME STATION entry point
 │   └── gamectl          # Monolithic standalone compiled executable (source-to-bundle)
 ├── completions/
 │   └── gamectl.bash     # Shell autocompletion script (Bash / Zsh)
@@ -432,28 +399,31 @@ gamectl/
 │   ├── tui/             # Master dashboard hub, preview cards, multi-store & Steam search
 │   └── main.sh          # Subshell exports and CLI command dispatcher
 ├── tests/
-│   └── test_cli.sh      # Comprehensive regression & integrity harness (50+ tests)
+│   ├── test_cli.sh      # Existing CLI regression & integrity harness
+│   └── test_dgs_foundation.py # DGS entry point compatibility tests
+├── dgs.desktop          # DAIRN GAME STATION desktop launcher
 ├── gamectl.desktop      # FreeDesktop application launcher entry
 ├── install.sh           # Turnkey installation script
-└── README.md            # Project manifesto, benchmarks, and command dictionary
+├── DGS-01.md            # Phase 1 implementation and verification record
+└── README.md            # Project overview, installation, and command dictionary
 ```
 
 ---
 
 ## Community & Stargazers
 
-If `gamectl` freed your RAM, eliminated background browser bloat, or improved your Linux gaming workflow, consider starring the repository on GitHub!
+If the project improves your Linux gaming workflow, consider starring the repository on GitHub!
 
-[![Star History Chart](https://api.star-history.com/svg?repos=zyekhabdul/gamectl&type=Date)](https://star-history.com/#zyekhabdul/gamectl&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=DAIRN-Universe/uki-game-station&type=Date)](https://star-history.com/#DAIRN-Universe/uki-game-station&Date)
 
-- **Issues & Discussions**: Found an edge-case or want to propose an optimization? Open an issue on GitHub.
-- **Contributions**: Packaging recipes (Nix, Flatpak, Void, Alpine) and hardware profiles are welcome via Pull Requests.
+- **Issues & Discussions**: Found an edge-case or want to propose an optimization? Open an issue in this fork.
+- **Contributions**: Improvements to the DGS foundation and verified hardware profiles are welcome via Pull Requests.
 
 ---
 
 ## License & Legal Notice
 
-`gamectl` (Bash TUI/CLI, runtime wrappers, and packaging scripts) is distributed under the **MIT License**. See [LICENSE](LICENSE) for details.
+DAIRN GAME STATION is a fork of the [upstream `gamectl` project](https://github.com/zyekhabdul/gamectl). Original source notices, contributor attribution, and the **MIT License** are retained; see [LICENSE](LICENSE) for details.
 
 The companion native Rust depot downloader binary `gamectl-depot-dl` ([crates/depot-dl/](crates/depot-dl/)) is derived from `steam-depot-downloader-mod` and distributed separately under **GPL-2.0-only** (see [crates/depot-dl/Cargo.toml](crates/depot-dl/Cargo.toml)).
 

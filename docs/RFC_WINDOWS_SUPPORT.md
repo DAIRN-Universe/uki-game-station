@@ -97,7 +97,8 @@ Format ini memungkinkan drive eksternal atau partisi game portabel dimainkan ber
 ### Chunk 6: Turnkey One-Liner Installer (`install.ps1`) & Distribution Manifests
 - Buat installer turnkey PowerShell `install.ps1`:
   ```powershell
-  irm https://raw.githubusercontent.com/zyekhabdul/gamectl/main/install.ps1 | iex
+  # Proposed only: this fork does not currently provide install.ps1.
+  irm https://raw.githubusercontent.com/DAIRN-Universe/uki-game-station/main/install.ps1 | iex
   ```
   Menyalin script ke `%LOCALAPPDATA%\gamectl`, mendaftarkan `%LOCALAPPDATA%\gamectl\bin` ke `User Path`, dan membuat shortcut Start Menu/Desktop.
 - Buat manifest distribusi [Scoop](https://scoop.sh) (`packaging/scoop/gamectl.json`) dan template [Winget](https://github.com/microsoft/winget-pkgs).

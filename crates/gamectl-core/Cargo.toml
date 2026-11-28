@@ -5,7 +5,7 @@ edition = "2024"
 rust-version = "1.89"
 description = "MIT-licensed cross-platform core engine for gamectl (native Epic Games Store OAuth, manifest parser, and chunk downloader)."
 license = "MIT"
-repository = "https://github.com/zyekhabdul/gamectl"
+repository = "https://github.com/DAIRN-Universe/uki-game-station"
 
 [dependencies]
 base64 = "0.22"

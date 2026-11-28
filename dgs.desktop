@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=DAIRN GAME STATION
+GenericName=Terminal Game Station
+Comment=Text-based Linux gaming platform built on gamectl
+Exec=sh -c "if command -v foot >/dev/null 2>&1; then foot -a dgs -e dgs; elif command -v kitty >/dev/null 2>&1; then kitty --class dgs dgs; elif command -v ghostty >/dev/null 2>&1; then ghostty -e dgs; elif command -v alacritty >/dev/null 2>&1; then alacritty --class dgs -e dgs; else xterm -e dgs; fi"
+Icon=applications-games
+Terminal=false
+Categories=Game;
+Keywords=game;gaming;linux;terminal;uki;dgs;
+StartupWMClass=dgs

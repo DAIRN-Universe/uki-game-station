@@ -1,8 +1,8 @@
 pkgbase = gamectl-git
-	pkgdesc = Sovereign TUI Game Manager & Launcher for Linux (Zero-Bloat, VCS development branch)
+	pkgdesc = DAIRN GAME STATION, a Linux terminal gaming platform (VCS development branch)
 	pkgver = 1.5.0
 	pkgrel = 1
-	url = https://github.com/zyekhabdul/gamectl
+	url = https://github.com/DAIRN-Universe/uki-game-station
 	arch = x86_64
 	arch = aarch64
 	license = MIT
@@ -27,7 +27,7 @@ pkgbase = gamectl-git
 	optdepends = umu-launcher: Unified Linux compatibility runner
 	provides = gamectl
 	conflicts = gamectl
-	source = git+https://github.com/zyekhabdul/gamectl.git
+	source = git+https://github.com/DAIRN-Universe/uki-game-station.git
 	sha256sums = SKIP
 
 pkgname = gamectl-git

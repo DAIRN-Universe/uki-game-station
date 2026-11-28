@@ -241,3 +241,4 @@ _gamectl_completions() {
 
 complete -F _gamectl_completions gamectl
 complete -F _gamectl_completions game
+complete -F _gamectl_completions dgs

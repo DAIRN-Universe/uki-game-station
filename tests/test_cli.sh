@@ -56,7 +56,7 @@ echo
 echo "${C_BOLD}>>> [SUITE 1] Source Syntax & Build Synchronization${C_RST}"
 
 test_syntax() {
-    for f in "$REPO_ROOT"/src/*/*.sh "$REPO_ROOT"/src/main.sh "$REPO_ROOT"/bin/gamectl "$REPO_ROOT"/scripts/build.sh "$REPO_ROOT"/install.sh "$REPO_ROOT"/completions/gamectl.bash; do
+    for f in "$REPO_ROOT"/src/*/*.sh "$REPO_ROOT"/src/main.sh "$REPO_ROOT"/bin/gamectl "$REPO_ROOT"/bin/dgs "$REPO_ROOT"/scripts/build.sh "$REPO_ROOT"/install.sh "$REPO_ROOT"/completions/gamectl.bash; do
         [ -f "$f" ] || return 1
         bash -n "$f" || return 1
     done
@@ -87,6 +87,13 @@ test_version() {
     echo "$out" | grep -q -E "^gamectl v[0-9]+\.[0-9]+\.[0-9]+"
 }
 run_test "Version Output Contract (--version)" test_version
+
+test_dgs_entrypoint() {
+    local out
+    out=$("$REPO_ROOT/bin/dgs" --version)
+    echo "$out" | grep -q -E "^gamectl v[0-9]+\\.[0-9]+\\.[0-9]+"
+}
+run_test "DGS Entry Point Preserves gamectl CLI Arguments" test_dgs_entrypoint
 
 test_steamid_format() {
     local sid
