@@ -2,9 +2,9 @@
 
   MENU                            SYSTEM MONITOR
    >  01. GAME COLLECTION         CPU: 13th Gen Intel(R) Core(TM) i7-1355U
-      02. GAMECTL DASHBOARD       Load: [----------]   6% [OK]
-      03. SYSTEM MONITOR          CPU temperature: 45 C [OK]
-      04. SETTINGS                Memory: [######----]  63% 9947/15679 MiB [OK]
+      02. GAMECTL DASHBOARD       Load: [----------]   7% [OK]
+      03. SYSTEM MONITOR          CPU temperature: 47 C v [OK]
+      04. SETTINGS                Memory: [######----]  62% 9838/15679 MiB [OK]
       05. EXIT                    GPU: N/A
                                   Intel GPU usage: N/A
                                   Session: x11

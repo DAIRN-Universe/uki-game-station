@@ -24,6 +24,8 @@ DGS_CPU_TOTAL=N/A
 DGS_CPU_IDLE=N/A
 DGS_CPU_NAME=N/A
 DGS_CPU_TEMP=N/A
+DGS_CPU_TEMP_PREVIOUS=""
+DGS_CPU_TEMP_TREND=N/A
 DGS_MEM_USED=N/A
 DGS_MEM_TOTAL=N/A
 DGS_MEM_PERCENT=N/A
@@ -33,6 +35,7 @@ DGS_SESSION=TTY
 DGS_SAMPLE_DIR=""
 DGS_PROBE_PID=""
 DGS_PROBE_STARTED=0
+DGS_SPINNER_FRAME=0
 DGS_LAST_SAMPLE_AT=-1
 DGS_NEXT_SAMPLE_AT=0
 DGS_CPU_PREV_TOTAL=""
@@ -48,6 +51,8 @@ declare -a DGS_GPU_UTILS=()
 declare -a DGS_GPU_USED=()
 declare -a DGS_GPU_TOTAL=()
 declare -a DGS_GPU_TEMPS=()
+declare -a DGS_GPU_TEMP_PREVIOUS=()
+declare -a DGS_GPU_TEMP_TRENDS=()
 
 dgs_find_assets() {
     local binary_dir
@@ -281,49 +286,6 @@ dgs_start_probe() {
     DGS_PROBE_STARTED=$SECONDS
 }
 
-dgs_apply_probe() {
-    local key value number field
-    DGS_GPU_NAMES=()
-    DGS_GPU_UTILS=()
-    DGS_GPU_USED=()
-    DGS_GPU_TOTAL=()
-    DGS_GPU_TEMPS=()
-    while IFS='=' read -r key value; do
-        case "$key" in
-            CPU_PERCENT) DGS_CPU_PERCENT="$value" ;;
-            CPU_TOTAL) DGS_CPU_TOTAL="$value" ;;
-            CPU_IDLE) DGS_CPU_IDLE="$value" ;;
-            CPU_NAME) DGS_CPU_NAME="$value" ;;
-            CPU_TEMP) DGS_CPU_TEMP="$value" ;;
-            MEM_USED) DGS_MEM_USED="$value" ;;
-            MEM_TOTAL) DGS_MEM_TOTAL="$value" ;;
-            MEM_PERCENT) DGS_MEM_PERCENT="$value" ;;
-            GPU_COUNT) DGS_GPU_COUNT="$value" ;;
-            INTEL_GPU) DGS_INTEL_GPU="$value" ;;
-            GPU_*_NAME|GPU_*_UTIL|GPU_*_VRAM_USED|GPU_*_VRAM_TOTAL|GPU_*_TEMP)
-                [[ "$key" =~ ^GPU_([0-9]+)_(NAME|UTIL|VRAM_USED|VRAM_TOTAL|TEMP)$ ]] || continue
-                number="${BASH_REMATCH[1]}"
-                field="${BASH_REMATCH[2]}"
-                case "$field" in
-                    NAME) DGS_GPU_NAMES[$number]="$value" ;;
-                    UTIL) DGS_GPU_UTILS[$number]="$value" ;;
-                    VRAM_USED) DGS_GPU_USED[$number]="$value" ;;
-                    VRAM_TOTAL) DGS_GPU_TOTAL[$number]="$value" ;;
-                    TEMP) DGS_GPU_TEMPS[$number]="$value" ;;
-                esac
-                ;;
-        esac
-    done < "$DGS_SAMPLE_DIR/result"
-    if dgs_telemetry_number "$DGS_CPU_TOTAL" && dgs_telemetry_number "$DGS_CPU_IDLE"; then
-        DGS_CPU_PREV_TOTAL="$DGS_CPU_TOTAL"
-        DGS_CPU_PREV_IDLE="$DGS_CPU_IDLE"
-    fi
-    DGS_LAST_SAMPLE_AT=$SECONDS
-    DGS_NEXT_SAMPLE_AT=$((DGS_LAST_SAMPLE_AT + DGS_SAMPLE_INTERVAL))
-    DGS_TELEMETRY_STALE=0
-    rm -f -- "$DGS_SAMPLE_DIR/result"
-}
-
 dgs_refresh_telemetry() {
     local now=$SECONDS stale_after=$((DGS_SAMPLE_INTERVAL * 2))
     if [ -n "$DGS_SAMPLE_DIR" ] && [ -f "$DGS_SAMPLE_DIR/result" ]; then
@@ -348,6 +310,12 @@ dgs_refresh_telemetry() {
     fi
 }
 
+dgs_advance_spinner() {
+    [ -n "$DGS_PROBE_PID" ] && kill -0 "$DGS_PROBE_PID" 2>/dev/null || return 0
+    [ "$DGS_REDUCED_MOTION" -eq 1 ] && return 0
+    DGS_SPINNER_FRAME=$(((DGS_SPINNER_FRAME + 1) % 4))
+}
+
 dgs_start_monitoring() {
     DGS_SAMPLE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dgs-monitor.XXXXXX" 2>/dev/null)" || {
         DGS_STATUS="${DGS_STRINGS[monitor_temp_error]:-Telemetry unavailable}"
@@ -358,6 +326,7 @@ dgs_start_monitoring() {
     DGS_NEXT_SAMPLE_AT=0
     DGS_CPU_PREV_TOTAL=""
     DGS_CPU_PREV_IDLE=""
+    DGS_SPINNER_FRAME=0
     DGS_SESSION="${XDG_SESSION_TYPE:-TTY}"
     [ -n "${SSH_CONNECTION:-}" ] && DGS_SESSION=SSH
     dgs_refresh_telemetry
@@ -564,6 +533,7 @@ dgs_menu() {
     local menu_rc=0
     while true; do
         dgs_refresh_telemetry
+        dgs_advance_spinner
         dgs_render
         dgs_read_key || true
         if [ "$DGS_PENDING_EXIT" -ne 0 ]; then

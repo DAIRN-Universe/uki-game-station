@@ -106,7 +106,9 @@ dgs_metric_status() {
 dgs_progress_bar() {
     local value="${1:-N/A}" width="${2:-10}" filled i
     if ! dgs_telemetry_number "$value" || [ "$value" -gt 100 ]; then
-        printf '[----------] N/A '
+        printf '['
+        for ((i = 0; i < width; i++)); do printf '-'; done
+        printf '] N/A '
         return 0
     fi
     filled=$((value * width / 100))
@@ -127,8 +129,34 @@ dgs_ratio_percent() {
     fi
 }
 
+dgs_temperature_reading() {
+    local temperature="${1:-N/A}" trend="${2:-N/A}"
+    if dgs_telemetry_number "${temperature%% *}"; then
+        if [[ "$temperature" == *' '* ]]; then
+            printf '%s %s' "$temperature" "${trend:-?}"
+        else
+            printf '%s C %s' "$temperature" "${trend:-?}"
+        fi
+    else
+        printf 'N/A'
+    fi
+}
+
+dgs_operation_spinner() {
+    local frame="${DGS_SPINNER_FRAME:-0}"
+    local -a frames=('|' '/' '-' $'\\')
+    [[ "${DGS_PROBE_PID:-}" =~ ^[0-9]+$ ]] || return 0
+    kill -0 "$DGS_PROBE_PID" 2>/dev/null || return 0
+    if [ "${DGS_REDUCED_MOTION:-0}" -eq 1 ]; then
+        printf '*'
+        return 0
+    fi
+    [[ "$frame" =~ ^[0-3]$ ]] || frame=0
+    printf '%s' "${frames[$frame]}"
+}
+
 dgs_draw_monitor() {
-    local top="$1" column="$2" row="$1" i color max_row gpu_temp
+    local top="$1" column="$2" row="$1" i color max_row gpu_temp spinner sample_text
     local cpu_percent="$DGS_CPU_PERCENT" memory_percent="$DGS_MEM_PERCENT"
     max_row=$((DGS_LINES - 3))
     dgs_frame_put "$row" "$column" title "${DGS_STRINGS[label_cpu]:-CPU}: ${DGS_CPU_NAME:-N/A}"
@@ -143,7 +171,7 @@ dgs_draw_monitor() {
         color=warning
     fi
     dgs_frame_put "$row" "$column" "$color" \
-        "${DGS_STRINGS[label_cpu_temp]:-CPU temperature}: ${DGS_CPU_TEMP:-N/A} [$(dgs_metric_status "${DGS_CPU_TEMP%% *}" "$DGS_WARN_CPU_TEMP")]"
+        "${DGS_STRINGS[label_cpu_temp]:-CPU temperature}: $(dgs_temperature_reading "$DGS_CPU_TEMP" "$DGS_CPU_TEMP_TREND") [$(dgs_metric_status "${DGS_CPU_TEMP%% *}" "$DGS_WARN_CPU_TEMP")]"
     row=$((row + 1))
     color="$(dgs_metric_color "$memory_percent" "$DGS_WARN_MEMORY")"
     dgs_frame_put "$row" "$column" "$color" \
@@ -174,7 +202,7 @@ dgs_draw_monitor() {
                 color=warning
             fi
             dgs_frame_put "$row" "$column" "$color" \
-                "${DGS_STRINGS[label_gpu_temp]:-GPU temperature}: $gpu_temp C [$(dgs_metric_status "$gpu_temp" "$DGS_WARN_GPU_TEMP")]"
+                "${DGS_STRINGS[label_gpu_temp]:-GPU temperature}: $(dgs_temperature_reading "$gpu_temp" "${DGS_GPU_TEMP_TRENDS[$i]:-N/A}") [$(dgs_metric_status "$gpu_temp" "$DGS_WARN_GPU_TEMP")]"
         fi
     done
     row=$((row + 1))
@@ -187,12 +215,15 @@ dgs_draw_monitor() {
         row=$((row + 1))
     fi
     if [ "$row" -le "$max_row" ]; then
-        dgs_frame_put "$row" "$column" hint "${DGS_STRINGS[label_sample]:-Sampling}: ${DGS_SAMPLE_INTERVAL}s"
+        sample_text="${DGS_STRINGS[label_sample]:-Sampling}: ${DGS_SAMPLE_INTERVAL}s"
+        spinner="$(dgs_operation_spinner)"
+        [ -n "$spinner" ] && sample_text+=" | ${DGS_STRINGS[status_probe]:-Probe} $spinner"
+        dgs_frame_put "$row" "$column" hint "$sample_text"
     fi
 }
 
 dgs_render_content() {
-    local i footer_row cpu_summary memory_summary
+    local i footer_row gpu_percent vram_percent spinner sample_text
     dgs_frame_init
     footer_row=$((DGS_LINES - 1))
     if [ "$DGS_VIEW" = main ]; then
@@ -203,19 +234,29 @@ dgs_render_content() {
             dgs_frame_put 2 34 title "${DGS_STRINGS[monitor_title]:-SYSTEM MONITOR}"
             dgs_draw_monitor 3 34
         else
-            cpu_summary="${DGS_STRINGS[label_cpu_short]:-CPU}: ${DGS_CPU_PERCENT}%"
-            memory_summary="${DGS_STRINGS[label_memory_short]:-RAM}: ${DGS_MEM_PERCENT}%"
-            dgs_frame_put 1 2 monitor "$cpu_summary | $memory_summary"
+            dgs_frame_put 1 2 monitor \
+                "${DGS_STRINGS[label_cpu_short]:-CPU}: $(dgs_progress_bar "$DGS_CPU_PERCENT" 6) ${DGS_STRINGS[label_memory_short]:-RAM}: $(dgs_progress_bar "$DGS_MEM_PERCENT" 6)"
             dgs_frame_put 2 2 border "${DGS_STRINGS[menu_title]:-MENU}"
             dgs_draw_menu_items 3 2
             dgs_frame_put 9 2 title "${DGS_STRINGS[monitor_title]:-SYSTEM MONITOR}"
-            dgs_frame_put 10 2 monitor "${DGS_STRINGS[label_cpu_temp]:-CPU temperature}: $DGS_CPU_TEMP"
+            dgs_frame_put 10 2 monitor \
+                "${DGS_STRINGS[label_cpu_temp]:-CPU temperature}: $(dgs_temperature_reading "$DGS_CPU_TEMP" "$DGS_CPU_TEMP_TREND")"
             if [ "$DGS_GPU_COUNT" -gt 0 ]; then
+                gpu_percent="${DGS_GPU_UTILS[1]:-N/A}"
+                vram_percent="$(dgs_ratio_percent "${DGS_GPU_USED[1]:-N/A}" "${DGS_GPU_TOTAL[1]:-N/A}")"
                 dgs_frame_put 11 2 monitor \
-                    "${DGS_STRINGS[label_gpu]:-GPU}: ${DGS_GPU_NAMES[1]:-N/A} ${DGS_GPU_UTILS[1]:-N/A}%"
+                    "${DGS_STRINGS[label_gpu]:-GPU}: $(dgs_progress_bar "$gpu_percent" 6) ${DGS_STRINGS[label_vram]:-VRAM}: $(dgs_progress_bar "$vram_percent" 6)"
+                dgs_frame_put 12 2 monitor \
+                    "${DGS_STRINGS[label_gpu_temp]:-GPU temperature}: $(dgs_temperature_reading "${DGS_GPU_TEMPS[1]:-N/A}" "${DGS_GPU_TEMP_TRENDS[1]:-N/A}")"
             else
-                dgs_frame_put 11 2 monitor "${DGS_STRINGS[label_gpu]:-GPU}: N/A"
+                dgs_frame_put 11 2 monitor \
+                    "${DGS_STRINGS[label_gpu]:-GPU}: $(dgs_progress_bar N/A 6) ${DGS_STRINGS[label_vram]:-VRAM}: $(dgs_progress_bar N/A 6)"
+                dgs_frame_put 12 2 monitor "${DGS_STRINGS[label_gpu_temp]:-GPU temperature}: N/A"
             fi
+            sample_text="${DGS_STRINGS[label_sample]:-Sampling}: ${DGS_SAMPLE_INTERVAL}s"
+            spinner="$(dgs_operation_spinner)"
+            [ -n "$spinner" ] && sample_text+=" | ${DGS_STRINGS[status_probe]:-Probe} $spinner"
+            dgs_frame_put 13 2 hint "$sample_text"
         fi
         if [ "$DGS_TELEMETRY_STALE" -eq 1 ]; then
             dgs_frame_put "$footer_row" 2 warning "${DGS_STRINGS[status_stale]:-STALE DATA}"

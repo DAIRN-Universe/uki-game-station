@@ -3,6 +3,21 @@ dgs_telemetry_number() {
     [[ "${1:-}" =~ ^[0-9]+$ ]]
 }
 
+dgs_temperature_trend() {
+    local previous="${1:-}" current="${2:-}"
+    if ! dgs_telemetry_number "$current"; then
+        printf 'N/A'
+    elif ! dgs_telemetry_number "$previous"; then
+        printf '?'
+    elif [ "$current" -gt "$previous" ]; then
+        printf '^'
+    elif [ "$current" -lt "$previous" ]; then
+        printf 'v'
+    else
+        printf '='
+    fi
+}
+
 dgs_telemetry_trim() {
     local value="${1:-}"
     value="${value#"${value%%[![:space:]]*}"}"
@@ -179,4 +194,68 @@ dgs_telemetry_collect() {
             "$value" "${gpu_names[$value]}" "$value" "${gpu_utils[$value]}" \
             "$value" "${gpu_used[$value]}" "$value" "${gpu_totals[$value]}" "$value" "${gpu_temps[$value]}"
     done
+}
+
+dgs_apply_probe() {
+    local key value number field previous_cpu_temp
+    local -A previous_gpu_temps=()
+    previous_cpu_temp="${DGS_CPU_TEMP_PREVIOUS:-}"
+    for number in "${!DGS_GPU_TEMP_PREVIOUS[@]}"; do
+        previous_gpu_temps[$number]="${DGS_GPU_TEMP_PREVIOUS[$number]}"
+    done
+    DGS_GPU_NAMES=()
+    DGS_GPU_UTILS=()
+    DGS_GPU_USED=()
+    DGS_GPU_TOTAL=()
+    DGS_GPU_TEMPS=()
+    DGS_GPU_TEMP_PREVIOUS=()
+    DGS_GPU_TEMP_TRENDS=()
+    DGS_CPU_TEMP=N/A
+    while IFS='=' read -r key value; do
+        case "$key" in
+            CPU_PERCENT) DGS_CPU_PERCENT="$value" ;;
+            CPU_TOTAL) DGS_CPU_TOTAL="$value" ;;
+            CPU_IDLE) DGS_CPU_IDLE="$value" ;;
+            CPU_NAME) DGS_CPU_NAME="$value" ;;
+            CPU_TEMP) DGS_CPU_TEMP="$value" ;;
+            MEM_USED) DGS_MEM_USED="$value" ;;
+            MEM_TOTAL) DGS_MEM_TOTAL="$value" ;;
+            MEM_PERCENT) DGS_MEM_PERCENT="$value" ;;
+            GPU_COUNT) DGS_GPU_COUNT="$value" ;;
+            INTEL_GPU) DGS_INTEL_GPU="$value" ;;
+            GPU_*_NAME|GPU_*_UTIL|GPU_*_VRAM_USED|GPU_*_VRAM_TOTAL|GPU_*_TEMP)
+                [[ "$key" =~ ^GPU_([0-9]+)_(NAME|UTIL|VRAM_USED|VRAM_TOTAL|TEMP)$ ]] || continue
+                number="${BASH_REMATCH[1]}"
+                field="${BASH_REMATCH[2]}"
+                case "$field" in
+                    NAME) DGS_GPU_NAMES[$number]="$value" ;;
+                    UTIL) DGS_GPU_UTILS[$number]="$value" ;;
+                    VRAM_USED) DGS_GPU_USED[$number]="$value" ;;
+                    VRAM_TOTAL) DGS_GPU_TOTAL[$number]="$value" ;;
+                    TEMP) DGS_GPU_TEMPS[$number]="$value" ;;
+                esac
+                ;;
+        esac
+    done < "$DGS_SAMPLE_DIR/result"
+    DGS_CPU_TEMP_TREND="$(dgs_temperature_trend "$previous_cpu_temp" "${DGS_CPU_TEMP%% *}")"
+    if dgs_telemetry_number "${DGS_CPU_TEMP%% *}"; then
+        DGS_CPU_TEMP_PREVIOUS="${DGS_CPU_TEMP%% *}"
+    else
+        DGS_CPU_TEMP_PREVIOUS=""
+    fi
+    for number in "${!DGS_GPU_TEMPS[@]}"; do
+        value="${DGS_GPU_TEMPS[$number]}"
+        DGS_GPU_TEMP_TRENDS[$number]="$(dgs_temperature_trend "${previous_gpu_temps[$number]:-}" "$value")"
+        if dgs_telemetry_number "$value"; then
+            DGS_GPU_TEMP_PREVIOUS[$number]="$value"
+        fi
+    done
+    if dgs_telemetry_number "$DGS_CPU_TOTAL" && dgs_telemetry_number "$DGS_CPU_IDLE"; then
+        DGS_CPU_PREV_TOTAL="$DGS_CPU_TOTAL"
+        DGS_CPU_PREV_IDLE="$DGS_CPU_IDLE"
+    fi
+    DGS_LAST_SAMPLE_AT=$SECONDS
+    DGS_NEXT_SAMPLE_AT=$((DGS_LAST_SAMPLE_AT + DGS_SAMPLE_INTERVAL))
+    DGS_TELEMETRY_STALE=0
+    rm -f -- "$DGS_SAMPLE_DIR/result"
 }
