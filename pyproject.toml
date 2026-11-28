@@ -66,5 +66,6 @@ gamectl_runner = ["bin/gamectl"]
 
 [tool.setuptools.data-files]
 "share/uki-game-station/dgs/locales" = ["assets/dgs/locales/*.conf"]
+"share/uki-game-station/dgs/artwork" = ["assets/dgs/artwork/*.txt"]
 "share/uki-game-station/dgs/sprites" = ["assets/dgs/sprites/*.txt"]
 "share/uki-game-station/dgs/themes" = ["assets/dgs/themes/*.conf"]

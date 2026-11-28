@@ -55,6 +55,7 @@ MODULES=(
     "$REPO_ROOT/src/tui/73_search_tui.sh"
     "$REPO_ROOT/src/tui/74_dashboard_preview.sh"
     "$REPO_ROOT/src/tui/75_dgs_menu.sh"
+    "$REPO_ROOT/src/tui/76_dgs_render.sh"
     "$REPO_ROOT/src/main.sh"
 )
 

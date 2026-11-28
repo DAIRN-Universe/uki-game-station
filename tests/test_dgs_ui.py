@@ -4,6 +4,7 @@ import fcntl
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import shutil
 import signal
@@ -17,6 +18,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 GAMECTL = ROOT / "bin" / "gamectl"
+ANSI_ESCAPE = re.compile(rb"\x1b(?:\[[0-?]*[ -/]*[@-~]|[@-_])")
 
 
 class DgsUiTests(unittest.TestCase):
@@ -28,14 +30,16 @@ class DgsUiTests(unittest.TestCase):
                         XDG_CONFIG_HOME=str(self.config_root / "config"),
                         DGS_LANG="en",
                         DGS_ASSET_DIR=str(ROOT / "assets" / "dgs"))
+        self.env.pop("NO_COLOR", None)
         self.process = None
         self.master = None
         self.slave = None
 
-    def start_menu(self, reduced_motion=False, language="en"):
+    def start_menu(self, reduced_motion=False, language="en",
+                   columns=100, lines=30):
         self.master, self.slave = pty.openpty()
         fcntl.ioctl(self.slave, termios.TIOCSWINSZ,
-                    struct.pack("HHHH", 30, 100, 0, 0))
+                    struct.pack("HHHH", lines, columns, 0, 0))
         self.original_termios = termios.tcgetattr(self.slave)
         env = dict(self.env)
         env["DGS_LANG"] = language
@@ -50,6 +54,10 @@ class DgsUiTests(unittest.TestCase):
             "kk": "ОЙЫНДАР ЖИНАҒЫ".encode(),
         }.get(language, b"GAME COLLECTION")
         return self.read_until(marker)
+
+    @staticmethod
+    def plain_text(output):
+        return ANSI_ESCAPE.sub(b"", output).decode(errors="replace")
 
     def read_until(self, marker, timeout=4):
         output = bytearray()
@@ -115,10 +123,68 @@ class DgsUiTests(unittest.TestCase):
 
     def test_reduced_motion_menu_exits_on_escape(self):
         output = self.start_menu(reduced_motion=True)
-        self.assertIn(b"DAIRN GAME STATION", output)
+        self.assertIn(b"GAME STATION", output)
+        self.assertIn(b"\x1b[?25l", output)
         self.send(b"\x1b")
         self.assertEqual(self.process.wait(timeout=3), 0)
         self.assertEqual(termios.tcgetattr(self.slave), self.original_termios)
+        self.assertIn(b"\x1b[?25h", self.drain_output())
+
+    def test_visual_layout_has_logo_owl_menu_and_monitor_panel(self):
+        output = self.start_menu() + self.drain_output()
+        text = self.plain_text(output)
+        rows = text.splitlines()
+        owl_row = next(i for i, row in enumerate(rows) if "o   o" in row)
+        menu_row = next(i for i, row in enumerate(rows)
+                        if "01. GAME COLLECTION" in row)
+
+        self.assertIn("DDDD", text)
+        self.assertIn("GAME STATION", text)
+        self.assertEqual(owl_row, menu_row + 2)
+        self.assertLess(rows[owl_row].index("o   o"),
+                        rows[menu_row].index("01. GAME COLLECTION"))
+        self.assertIn("SYSTEM MONITOR", text)
+        self.assertIn("CPU: N/A", text)
+        self.assertIn("MEMORY: N/A", text)
+        self.assertIn("GPU: N/A", text)
+        self.assertRegex(output, rb"\x1b\[(?:44|48;5;17)m")
+        self.assertIn(b"\x1b[?25l", output)
+
+    def test_compact_dimensions_keep_owl_menu_and_monitor_panel_aligned(self):
+        output = self.start_menu(reduced_motion=True, columns=70, lines=20)
+        rows = self.plain_text(output).splitlines()
+        owl_row = next(i for i, row in enumerate(rows) if "o   o" in row)
+        menu_row = next(i for i, row in enumerate(rows)
+                        if "01. GAME COLLECTION" in row)
+
+        self.assertEqual(owl_row, menu_row + 2)
+        self.assertLess(rows[owl_row].index("o   o"),
+                        rows[menu_row].index("01. GAME COLLECTION"))
+        self.assertIn("SYSTEM MONITOR", "\n".join(rows))
+        self.assertIn("CPU: N/A", "\n".join(rows))
+        self.send(b"\x1b")
+        self.assertEqual(self.process.wait(timeout=3), 0)
+
+    def test_narrow_layout_keeps_menu_clear_of_owl_and_monitor_values(self):
+        output = self.start_menu(reduced_motion=True, columns=50, lines=20)
+        rows = self.plain_text(output).splitlines()
+        owl_row = next(i for i, row in enumerate(rows) if "o   o" in row)
+        menu_row = next(i for i, row in enumerate(rows)
+                        if "01. GAME COLLECTION" in row)
+
+        self.assertEqual(owl_row, menu_row + 2)
+        self.assertLess(rows[menu_row].index("01. GAME COLLECTION"), 50)
+        self.assertIn("CPU: N/A", "\n".join(rows))
+        self.assertIn("GPU: N/A", "\n".join(rows))
+        self.send(b"\x1b")
+        self.assertEqual(self.process.wait(timeout=3), 0)
+
+    def test_16_color_terminal_uses_dark_blue_background(self):
+        self.env["TERM"] = "linux"
+        output = self.start_menu(reduced_motion=True)
+        self.assertIn(b"\x1b[44m", output)
+        self.send(b"\x1b")
+        self.assertEqual(self.process.wait(timeout=3), 0)
 
     def test_idle_animation_updates_only_dirty_rows(self):
         self.start_menu()
@@ -130,9 +196,18 @@ class DgsUiTests(unittest.TestCase):
         self.assertNotIn(b"\x1b[J", output)
         self.assertRegex(output, rb"\x1b\[\d+;1H")
         self.assertIn(b"\x1b[K", output)
-        self.assertNotIn(b"RETRO TERMINAL GAME CONSOLE", output)
-        self.assertIn(b"   >  1. GAME COLLECTION", output)
-        self.assertIn(b"   >> 1. GAME COLLECTION", output)
+        self.assertNotIn(b"GAME STATION", output)
+        self.assertNotIn(b"SYSTEM MONITOR", output)
+        self.assertIn(b"01. GAME COLLECTION", output)
+        menu_updates = []
+        for match in re.finditer(rb"\x1b\[(\d+);1H(.*?)(?=\x1b\[K)", output, re.S):
+            row = self.plain_text(match.group(2)).encode()
+            label = row.find(b"01. GAME COLLECTION")
+            if label >= 0:
+                menu_updates.append((label, row[label - 4:label]))
+        self.assertGreaterEqual(len(menu_updates), 2)
+        self.assertEqual(len({position for position, _ in menu_updates}), 1)
+        self.assertEqual({prefix for _, prefix in menu_updates}, {b" >  ", b" >> "})
 
     def test_monitor_uses_deferred_values_and_returns_to_menu(self):
         self.start_menu()

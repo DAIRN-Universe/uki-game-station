@@ -1,0 +1,5 @@
+DDDD   AAA   IIIII  RRRR   N   N
+D   D A   A    I    R   R  NN  N
+D   D AAAAA    I    RRRR   N N N
+D   D A   A    I    R R    N  NN
+DDDD  A   A  IIIII  R  RR  N   N

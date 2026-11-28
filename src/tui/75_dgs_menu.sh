@@ -12,9 +12,17 @@ DGS_STATUS=""
 DGS_SAVED_STTY=""
 DGS_PENDING_EXIT=0
 DGS_RENDERED_VIEW=""
+DGS_BACKGROUND="44"
 declare -A DGS_STRINGS=()
 declare -A DGS_THEME=()
 declare -a DGS_PREVIOUS_FRAME=()
+declare -a DGS_FRAME_LINES=()
+declare -a DGS_FRAME_WIDTHS=()
+declare -a DGS_LOGO=()
+declare -a DGS_STEPPE=()
+declare -a DGS_SPRITE_IDLE=()
+declare -a DGS_SPRITE_BLINK=()
+declare -a DGS_SPRITE_FLY=()
 
 dgs_find_assets() {
     local binary_dir
@@ -59,12 +67,44 @@ dgs_text() {
 
 dgs_load_theme() {
     DGS_THEME=()
-    local key value color_pattern='^[0-9;]+$' theme_file="$DGS_ASSET_ROOT/themes/retro.conf"
+    local key value colors color_pattern='^[0-9;]+$' theme_file="$DGS_ASSET_ROOT/themes/retro.conf"
+    colors="$(tput colors 2>/dev/null || printf '0')"
+    if [[ "$colors" =~ ^[0-9]+$ ]] && [ "$colors" -ge 256 ] &&
+        [ -r "$DGS_ASSET_ROOT/themes/retro-256.conf" ]; then
+        theme_file="$DGS_ASSET_ROOT/themes/retro-256.conf"
+    fi
     while IFS='=' read -r key value || [ -n "$key$value" ]; do
-        [[ "$key" =~ ^[a-z_]+$ ]] || continue
-        [[ "$value" =~ $color_pattern ]] || continue
+        [[ "$key" =~ ^[a-z_0-9]+$ ]] || continue
+        case "$key" in
+            stars_*) ;;
+            *) [[ "$value" =~ $color_pattern ]] || continue ;;
+        esac
         DGS_THEME["$key"]="$value"
     done < "$theme_file"
+    DGS_BACKGROUND="${DGS_THEME[background]:-44}"
+}
+
+dgs_load_visual_assets() {
+    DGS_LOGO=()
+    DGS_STEPPE=()
+    DGS_SPRITE_IDLE=()
+    DGS_SPRITE_BLINK=()
+    DGS_SPRITE_FLY=()
+    [ -r "$DGS_ASSET_ROOT/artwork/dairn-logo.txt" ] &&
+        mapfile -t DGS_LOGO < "$DGS_ASSET_ROOT/artwork/dairn-logo.txt"
+    [ -r "$DGS_ASSET_ROOT/artwork/great-steppe.txt" ] &&
+        mapfile -t DGS_STEPPE < "$DGS_ASSET_ROOT/artwork/great-steppe.txt"
+    [ -r "$DGS_ASSET_ROOT/sprites/idle.txt" ] &&
+        mapfile -t DGS_SPRITE_IDLE < "$DGS_ASSET_ROOT/sprites/idle.txt"
+    [ -r "$DGS_ASSET_ROOT/sprites/blink.txt" ] &&
+        mapfile -t DGS_SPRITE_BLINK < "$DGS_ASSET_ROOT/sprites/blink.txt"
+    [ -r "$DGS_ASSET_ROOT/sprites/fly.txt" ] &&
+        mapfile -t DGS_SPRITE_FLY < "$DGS_ASSET_ROOT/sprites/fly.txt"
+    [ "${#DGS_LOGO[@]}" -gt 0 ] || DGS_LOGO=("DAIRN")
+    [ "${#DGS_STEPPE[@]}" -gt 0 ] || DGS_STEPPE=("       /\\          /\\" "______/  \\________/  \\______")
+    [ "${#DGS_SPRITE_IDLE[@]}" -gt 0 ] || DGS_SPRITE_IDLE=("  /\\   /\\" " /  o o  \\" "(    ^    )" " /|     |\\" "(_|     |_)" )
+    [ "${#DGS_SPRITE_BLINK[@]}" -gt 0 ] || DGS_SPRITE_BLINK=("  /\\   /\\" " /  - -  \\" "(    ^    )" " /|     |\\" "(_|     |_)" )
+    [ "${#DGS_SPRITE_FLY[@]}" -gt 0 ] || DGS_SPRITE_FLY=(" \\  /\\   /\\  /" "  \\/  o o  \\/" "  /    ^    \\" " /|     |\\" "(_|     |_)" )
 }
 
 dgs_load_config() {
@@ -120,182 +160,19 @@ dgs_terminal_size() {
     local columns lines
     columns="$(tput cols 2>/dev/null || printf '%s' "${COLUMNS:-80}")"
     lines="$(tput lines 2>/dev/null || printf '%s' "${LINES:-24}")"
-    [[ "$columns" =~ ^[0-9]+$ ]] && [ "$columns" -ge 20 ] || columns=80
-    [[ "$lines" =~ ^[0-9]+$ ]] && [ "$lines" -ge 10 ] || lines=24
+    [[ "$columns" =~ ^[0-9]+$ ]] && [ "$columns" -gt 0 ] || columns=80
+    [[ "$lines" =~ ^[0-9]+$ ]] && [ "$lines" -gt 0 ] || lines=24
     DGS_COLUMNS="$columns"
     DGS_LINES="$lines"
 }
 
 dgs_color() {
-    [ "$DGS_COLOR" -eq 1 ] && printf '\033[%sm' "${DGS_THEME[${1:-accent}]:-36}"
-}
-
-dgs_center() {
-    local text="${1:-}" width="${2:-$DGS_COLUMNS}"
-    local padding=$(( (width - ${#text}) / 2 ))
-    [ "$padding" -lt 0 ] && padding=0
-    printf '%*s%s\n' "$padding" '' "$text"
-}
-
-dgs_draw_sprite() {
-    local pose="${1:-idle}" movement="${2:-0}" line padding max_padding
-    local sprite_file="$DGS_ASSET_ROOT/sprites/$pose.txt"
-    local -a sprite=()
-    mapfile -t sprite < "$sprite_file"
-    padding=$(( (DGS_COLUMNS - 20) / 2 + movement ))
-    max_padding=$((DGS_COLUMNS - 20))
-    [ "$max_padding" -lt 0 ] && max_padding=0
-    [ "$padding" -lt 0 ] && padding=0
-    [ "$padding" -gt "$max_padding" ] && padding="$max_padding"
-    for line in "${sprite[@]}"; do
-        printf '%*s' "$padding" ''
-        dgs_color sprite
-        printf '%s' "$line"
-        dgs_color reset
-        printf '\n'
-    done
-}
-
-dgs_draw_background() {
-    local frame_key="sky_$((DGS_FRAME % 3 + 1))"
-    local sky="${DGS_THEME[$frame_key]:-*    .      +    .     *}"
-    dgs_color background
-    dgs_center "$sky"
-    dgs_color reset
-    printf '\n'
-}
-
-dgs_draw_menu_items() {
-    local -a labels=("$(dgs_text menu_collection)" "$(dgs_text menu_games)" \
-        "$(dgs_text menu_monitor)" "$(dgs_text menu_settings)" "$(dgs_text menu_exit)")
-    local i cursor
-    for i in "${!labels[@]}"; do
-        if [ "$i" -eq "$DGS_SELECTED" ]; then
-            cursor='>'
-            if [ "$DGS_REDUCED_MOTION" -eq 0 ] && [ $((DGS_FRAME % 2)) -eq 1 ]; then
-                cursor='>>'
-            fi
-            dgs_color selected
-            printf '   %-2s %d. %s' "$cursor" "$((i + 1))" "${labels[$i]}"
-            dgs_color reset
-            printf '\n'
-        else
-            dgs_color menu
-            printf '     %d. %s\n' "$((i + 1))" "${labels[$i]}"
-            dgs_color reset
-        fi
-    done
-}
-
-dgs_draw_settings() {
-    local motion
-    if [ "$DGS_REDUCED_MOTION" -eq 1 ]; then
-        motion="$(dgs_text value_on)"
-    else
-        motion="$(dgs_text value_off)"
-    fi
-    printf '\n'
-    dgs_center "$(dgs_text settings_title)"
-    printf '\n'
-    if [ "$DGS_SELECTED" -eq 0 ]; then dgs_color selected; fi
-    printf '   %s: %s\n' "$(dgs_text settings_language)" "$(dgs_text "language_$DGS_LOCALE")"
-    dgs_color reset
-    if [ "$DGS_SELECTED" -eq 1 ]; then dgs_color selected; fi
-    printf '   %s: %s\n' "$(dgs_text settings_motion)" "$motion"
-    dgs_color reset
-    if [ "$DGS_SELECTED" -eq 2 ]; then dgs_color selected; fi
-    printf '   %s\n' "$(dgs_text settings_back)"
-    dgs_color reset
-    printf '\n'
-    dgs_center "$(dgs_text settings_hint)"
-}
-
-dgs_draw_monitor() {
-    printf '\n'
-    dgs_center "$(dgs_text monitor_title)"
-    printf '\n'
-    dgs_center "$(dgs_text monitor_cpu)"
-    dgs_center "$(dgs_text monitor_memory)"
-    dgs_center "$(dgs_text monitor_gpu)"
-    printf '\n'
-    dgs_center "$(dgs_text monitor_deferred)"
-    dgs_center "$(dgs_text press_return)"
-}
-
-dgs_render_content() {
-    dgs_draw_background
-    dgs_color logo
-    if [ "$DGS_REDUCED_MOTION" -eq 0 ] && [ $((DGS_FRAME % 2)) -eq 1 ]; then
-        dgs_center 'D A I R N   G A M E   S T A T I O N'
-    else
-        dgs_center 'DAIRN GAME STATION'
-    fi
-    dgs_color reset
-    dgs_center "$(dgs_text subtitle)"
-    printf '\n'
-
-    local pose=idle sprite_movement=0 flight_frame=$((DGS_FRAME % 97))
-    if [ "$DGS_REDUCED_MOTION" -eq 0 ] && [ "$flight_frame" -ge 88 ]; then
-        pose=fly
-        sprite_movement=$(((flight_frame - 88) * 4))
-    elif [ "$DGS_REDUCED_MOTION" -eq 0 ] && [ $((DGS_FRAME % 19)) -eq 18 ]; then
-        pose=blink
-    fi
-    dgs_draw_sprite "$pose" "$sprite_movement"
-
-    case "$DGS_VIEW" in
-        main)
-            dgs_draw_menu_items
-            printf '\n'
-            dgs_center "$(dgs_text controls)"
-            ;;
-        settings) dgs_draw_settings ;;
-        monitor) dgs_draw_monitor ;;
+    [ "$DGS_COLOR" -eq 1 ] || return 0
+    case "${1:-accent}" in
+        reset) printf '\033[39m\033[%sm' "$DGS_BACKGROUND" ;;
+        background) printf '\033[%sm' "$DGS_BACKGROUND" ;;
+        *) printf '\033[%sm' "${DGS_THEME[${1:-accent}]:-39}" ;;
     esac
-    if [ -n "$DGS_STATUS" ]; then
-        printf '\n'
-        dgs_color status
-        dgs_center "$DGS_STATUS"
-        dgs_color reset
-    fi
-}
-
-dgs_render() {
-    dgs_terminal_size
-    local frame force_redraw=0 updates="" i row_count
-    local -a current_frame=()
-    if [ "$DGS_RESIZED" -eq 1 ]; then
-        force_redraw=1
-        DGS_RESIZED=0
-    fi
-    if [ "${#DGS_PREVIOUS_FRAME[@]}" -eq 0 ] ||
-        [ "$DGS_RENDERED_VIEW" != "$DGS_VIEW" ]; then
-        force_redraw=1
-    fi
-
-    frame="$(dgs_render_content)"
-    mapfile -t current_frame <<< "$frame"
-    row_count="${#current_frame[@]}"
-    if [ "${#DGS_PREVIOUS_FRAME[@]}" -gt "$row_count" ]; then
-        row_count="${#DGS_PREVIOUS_FRAME[@]}"
-    fi
-
-    if [ "$force_redraw" -eq 1 ]; then
-        printf '\033[H\033[2J%s' "$frame"
-    else
-        for ((i = 0; i < row_count; i++)); do
-            if [ "$i" -ge "${#current_frame[@]}" ]; then
-                printf -v updates '%s\033[%d;1H\033[K' "$updates" "$((i + 1))"
-            elif [ "$i" -ge "${#DGS_PREVIOUS_FRAME[@]}" ] ||
-                [ "${current_frame[$i]}" != "${DGS_PREVIOUS_FRAME[$i]}" ]; then
-                printf -v updates '%s\033[%d;1H%s\033[K' \
-                    "$updates" "$((i + 1))" "${current_frame[$i]}"
-            fi
-        done
-        [ -n "$updates" ] && printf '%s' "$updates"
-    fi
-    DGS_PREVIOUS_FRAME=("${current_frame[@]}")
-    DGS_RENDERED_VIEW="$DGS_VIEW"
 }
 
 dgs_read_key() {
@@ -337,6 +214,7 @@ dgs_cycle_language() {
 }
 
 dgs_suspend() {
+    printf '\033[0m\033[?25h'
     stty echo icanon 2>/dev/null || true
     exit_tui_screen
 }
@@ -348,6 +226,7 @@ dgs_resume() {
         DGS_STATUS="$(dgs_text terminal_input_error)"
         return 1
     fi
+    printf '\033[?25l'
     dgs_install_signal_traps
     DGS_RESIZED=1
     return 0
@@ -356,6 +235,7 @@ dgs_resume() {
 dgs_signal_exit() {
     local exit_code="${1:-143}"
     trap - EXIT INT TERM WINCH
+    printf '\033[0m\033[?25h'
     exit_tui_screen
     if [ -n "$DGS_SAVED_STTY" ]; then
         stty "$DGS_SAVED_STTY" 2>/dev/null || stty echo icanon 2>/dev/null || true
@@ -446,6 +326,7 @@ dgs_menu() {
     dgs_load_config
     dgs_load_locale
     dgs_load_theme
+    dgs_load_visual_assets
     if [ -t 1 ] && [ "${TERM:-dumb}" != "dumb" ] && [ -z "${NO_COLOR:-}" ]; then
         DGS_COLOR=1
     fi
@@ -461,11 +342,13 @@ dgs_menu() {
     enter_tui_screen
     if [ "${GAMECTL_IN_ALT_SCREEN:-0}" -ne 1 ] ||
         ! stty -echo -icanon min 1 time 0 2>/dev/null; then
+        printf '\033[0m\033[?25h'
         exit_tui_screen
         printf '[ERROR] Could not configure terminal input for DAIRN GAME STATION.\n' >&2
         return 1
     fi
     dgs_install_signal_traps
+    printf '\033[?25l'
 
     local menu_rc=0
     while true; do
@@ -487,6 +370,7 @@ dgs_menu() {
         if [ "$DGS_REDUCED_MOTION" -eq 0 ]; then DGS_FRAME=$((DGS_FRAME + 1)); fi
     done
     trap - INT TERM WINCH
+    printf '\033[0m\033[?25h'
     exit_tui_screen
     DGS_SAVED_STTY=""
     return "$menu_rc"

@@ -388,12 +388,13 @@ fi
 # Install the external DGS UI resources for remote standalone installations.
 DGS_ASSET_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/dgs/assets"
 if [ "$DRY_RUN" = true ]; then
-    echo "[INFO] [DRY-RUN] Would install DGS locales, sprites, and theme to: $DGS_ASSET_DIR"
+    echo "[INFO] [DRY-RUN] Would install DGS locales, artwork, sprites, and themes to: $DGS_ASSET_DIR"
 elif [ "$IS_LOCAL" != true ]; then
     for asset in \
         assets/dgs/locales/en.conf assets/dgs/locales/ru.conf assets/dgs/locales/kk.conf \
         assets/dgs/sprites/idle.txt assets/dgs/sprites/blink.txt assets/dgs/sprites/fly.txt \
-        assets/dgs/themes/retro.conf; do
+        assets/dgs/artwork/dairn-logo.txt assets/dgs/artwork/great-steppe.txt \
+        assets/dgs/themes/retro.conf assets/dgs/themes/retro-256.conf; do
         asset_target="$DGS_ASSET_DIR/${asset#assets/dgs/}"
         mkdir -p "$(dirname -- "$asset_target")"
         curl -fsSL "$REPO_RAW_URL/$asset" -o "$asset_target"

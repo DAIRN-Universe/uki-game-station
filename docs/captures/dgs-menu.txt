@@ -1,20 +1,33 @@
-DAIRN GAME STATION — English, reduced-motion mode
-100 columns × 30 rows; ANSI color and screen-control sequences omitted.
+DAIRN GAME STATION — after visual redesign, English, reduced-motion mode
+100 columns × 30 rows; ANSI colors and control sequences omitted from this PTY capture.
 
-                                      *    .      +    .     *
+                              .       *       .       +      .         *
+                                  DDDD   AAA   IIIII  RRRR   N   N
+                                  D   D A   A    I    R   R  NN  N
+                                  D   D AAAAA    I    RRRR   N N N
+                                  D   D A   A    I    R R    N  NN
+                                  DDDD  A   A  IIIII  R  RR  N   N
+                                            GAME STATION
+                 +----------------------------------------------------------------+
+                              *       .        +      .      *      .
+                    /\       /\               >  01. GAME COLLECTION
+                   /  \_____/  \                 02. DAIRN GAMES
+                  /    o   o    \                03. SYSTEM MONITOR
+                 |       ^       |               04. SETTINGS
+                 |   \_______/   |               05. EXIT
+                 UKI THE OWL
+                 READY TO PLAY!
 
-                                         DAIRN GAME STATION
-                                    RETRO TERMINAL GAME CONSOLE
 
-                                             /)   /)
-                                            (  o o  )
-                                             \  ^  /
-                                            /|     |\
-                                           (_|     |_)
-   > 1. GAME COLLECTION
-     2. DAIRN GAMES
-     3. SYSTEM MONITOR
-     4. SETTINGS
-     5. EXIT
+
+
+
+
+
+                  _______/  \________        ___________/  \_____      _____/  \__
+                        \          \_______/                  \______/          \__
+            +----------------------------- SYSTEM MONITOR -----------------------------+
+                                 CPU: N/A | MEMORY: N/A | GPU: N/A
+            +--------------------------------------------------------------------------+
 
                              ARROWS: MOVE    ENTER: SELECT    ESC: EXIT

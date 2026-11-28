@@ -6,4 +6,6 @@ include dgs.desktop
 include DGS-01.md
 recursive-include assets/dgs *.conf *.txt
 include DGS-02.md
+include DGS-02A.md
 recursive-include docs/captures *.txt
+recursive-include docs/captures *.png
