@@ -169,8 +169,17 @@ class DgsUiTests(unittest.TestCase):
         self.assertIn("[----------] N/A", text)
         self.assertNotIn("UKI THE OWL", text)
         self.assertNotIn("READY TO PLAY", text)
-        self.assertRegex(output, rb"\x1b\[(?:1;)?(?:32|36)m")
+        self.assertRegex(output, rb"\x1b\[(?:1;35|35|1;7|38;5;60|1;38;5;97)m")
         self.assertIn(b"\x1b[?25l", output)
+
+    def test_wide_cockpit_has_functional_borders(self):
+        output = self.start_menu(reduced_motion=True, columns=100, lines=30)
+        text = self.plain_text(output)
+        self.assertRegex(text, r"[+╭].*DAIRN GAME STATION")
+        self.assertRegex(text, r"[|│].*SYSTEM MONITOR")
+        self.assertIn("01. GAME COLLECTION", text)
+        self.send(b"\x1b")
+        self.assertEqual(self.process.wait(timeout=3), 0)
 
     def test_compact_dimensions_keep_monitor_and_menu_visible(self):
         output = self.start_menu(reduced_motion=True, columns=70, lines=20)
@@ -204,7 +213,7 @@ class DgsUiTests(unittest.TestCase):
     def test_16_color_terminal_uses_foreground_colors_without_background_fill(self):
         self.env["TERM"] = "linux"
         output = self.start_menu(reduced_motion=True)
-        self.assertRegex(output, rb"\x1b\[(?:1;)?(?:32|36)m")
+        self.assertRegex(output, rb"\x1b\[(?:1;35|35|1;7|38;5;60|1;38;5;97)m")
         self.assertNotIn(b"\x1b[44m", output)
         self.send(b"\x1b")
         self.assertEqual(self.process.wait(timeout=3), 0)

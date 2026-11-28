@@ -99,8 +99,12 @@ dgs_load_theme() {
     DGS_THEME=()
     local colors
     colors="$(tput colors 2>/dev/null || printf '0')"
-    DGS_THEME=([title]='1;36' [border]='36' [menu]='39' [selected]='1;32'
-        [monitor]='36' [good]='32' [warning]='33' [status]='31' [hint]='90')
+    DGS_THEME=([title]='1;35' [border]='35' [menu]='39' [selected]='1;7'
+        [monitor]='39' [good]='32' [warning]='33' [status]='31' [hint]='39' [unknown]='39')
+    if [[ "$colors" =~ ^[0-9]+$ ]] && [ "$colors" -ge 256 ]; then
+        DGS_THEME[title]='1;38;5;97'
+        DGS_THEME[border]='38;5;60'
+    fi
     if [[ "$colors" =~ ^[0-9]+$ ]] && [ "$colors" -ge 8 ] &&
         [ "${TERM:-dumb}" != dumb ] && [ -z "${NO_COLOR:-}" ]; then
         DGS_COLOR=1

@@ -17,6 +17,10 @@ dgs_frame_put() {
     current="${DGS_FRAME_WIDTHS[$row]:-0}"
     [ "$column" -ge "$current" ] || return 0
     available=$((DGS_COLUMNS - column - 1))
+    if [ "$DGS_COLUMNS" -ge 80 ] && [ "$DGS_LINES" -ge 20 ] &&
+        [ "$row" -gt 0 ] && [ "$row" -lt "$((DGS_LINES-2))" ]; then
+        available=$((available - 1))
+    fi
     [ "$available" -gt 0 ] || return 0
     text_width="${#text}"
     if [ "$text_width" -gt "$available" ]; then
@@ -36,7 +40,7 @@ dgs_frame_put() {
 }
 
 dgs_draw_menu_items() {
-    local top="$1" column="$2" i cursor item color
+    local top="$1" column="$2" width="${3:-0}" i cursor item color
     local -a labels=("${DGS_STRINGS[menu_collection]:-GAME COLLECTION}"
         "${DGS_STRINGS[menu_dashboard]:-GAMECTL DASHBOARD}"
         "${DGS_STRINGS[menu_monitor]:-SYSTEM MONITOR}"
@@ -50,6 +54,9 @@ dgs_draw_menu_items() {
             color=selected
         fi
         printf -v item ' %-2s %02d. %s' "$cursor" "$((i + 1))" "${labels[$i]}"
+        if [ "$width" -gt 0 ]; then
+            printf -v item '%-*s' "$width" "${item:0:width}"
+        fi
         dgs_frame_put "$((top + i))" "$column" "$color" "$item"
     done
 }
@@ -85,7 +92,9 @@ dgs_draw_settings() {
 
 dgs_metric_color() {
     local value="${1:-N/A}" threshold="${2:-0}"
-    if dgs_telemetry_number "$value" && [ "$value" -ge "$threshold" ]; then
+    if ! dgs_telemetry_number "$value"; then
+        printf 'unknown'
+    elif [ "$value" -ge "$threshold" ]; then
         printf 'warning'
     else
         printf 'good'
@@ -111,7 +120,7 @@ dgs_progress_bar() {
         printf '] N/A '
         return 0
     fi
-    filled=$((value * width / 100))
+    filled=$(( (value * width + 50) / 100 ))
     printf '['
     for ((i = 0; i < width; i++)); do
         if [ "$i" -lt "$filled" ]; then printf '#'; else printf '-'; fi
@@ -165,11 +174,7 @@ dgs_draw_monitor() {
     dgs_frame_put "$row" "$column" "$color" \
         "${DGS_STRINGS[label_load]:-Load}: $(dgs_progress_bar "$cpu_percent") [$(dgs_metric_status "$cpu_percent" "$DGS_WARN_CPU")]"
     row=$((row + 1))
-    color=good
-    if dgs_telemetry_number "${DGS_CPU_TEMP%% *}" &&
-        [ "${DGS_CPU_TEMP%% *}" -ge "$DGS_WARN_CPU_TEMP" ]; then
-        color=warning
-    fi
+    color="$(dgs_metric_color "${DGS_CPU_TEMP%% *}" "$DGS_WARN_CPU_TEMP")"
     dgs_frame_put "$row" "$column" "$color" \
         "${DGS_STRINGS[label_cpu_temp]:-CPU temperature}: $(dgs_temperature_reading "$DGS_CPU_TEMP" "$DGS_CPU_TEMP_TREND") [$(dgs_metric_status "${DGS_CPU_TEMP%% *}" "$DGS_WARN_CPU_TEMP")]"
     row=$((row + 1))
@@ -197,10 +202,7 @@ dgs_draw_monitor() {
                 "${DGS_STRINGS[label_vram]:-VRAM}: $(dgs_progress_bar "$vram_percent") ${DGS_GPU_USED[$i]:-N/A}/${DGS_GPU_TOTAL[$i]:-N/A} MiB [$(dgs_metric_status "$vram_percent" "$DGS_WARN_VRAM")]"
             row=$((row + 1))
             gpu_temp="${DGS_GPU_TEMPS[$i]:-N/A}"
-            color=good
-            if dgs_telemetry_number "$gpu_temp" && [ "$gpu_temp" -ge "$DGS_WARN_GPU_TEMP" ]; then
-                color=warning
-            fi
+            color="$(dgs_metric_color "$gpu_temp" "$DGS_WARN_GPU_TEMP")"
             dgs_frame_put "$row" "$column" "$color" \
                 "${DGS_STRINGS[label_gpu_temp]:-GPU temperature}: $(dgs_temperature_reading "$gpu_temp" "${DGS_GPU_TEMP_TRENDS[$i]:-N/A}") [$(dgs_metric_status "$gpu_temp" "$DGS_WARN_GPU_TEMP")]"
         fi
@@ -222,15 +224,73 @@ dgs_draw_monitor() {
     fi
 }
 
+# Functional borders follow gamectl's rounded cockpit style.
+# Keep a plain ASCII fallback for Linux console and non-UTF-8 locales.
+dgs_frame_chrome() {
+    local split="$1" row width padding inner prefix suffix line used
+    local tl='+' tr='+' bl='+' br='+' h='-' v='|' tm='+' bm='+'
+    case "${LC_ALL:-${LC_CTYPE:-${LANG:-C}}}:${TERM:-dumb}" in
+        *[Uu][Tt][Ff]*:linux|*[Uu][Tt][Ff]*:dumb) ;;
+        *[Uu][Tt][Ff]*:*) tl='╭'; tr='╮'; bl='╰'; br='╯'; h='─'; v='│'; tm='┬'; bm='┴' ;;
+    esac
+    [ "$DGS_COLUMNS" -ge 80 ] && [ "$DGS_LINES" -ge 20 ] || return 0
+    width=$((DGS_COLUMNS - 1))
+    # Existing content begins at column 2. Replace its first padding cell
+    # with a border and reserve the final cell for the right-hand border.
+    for ((row=1; row<DGS_LINES-2; row++)); do
+        used="${DGS_FRAME_WIDTHS[$row]}"
+        line="${DGS_FRAME_LINES[$row]}"
+        [ "$used" -le "$((width-1))" ] || continue
+        if [ "$used" -eq 0 ]; then
+            line=' '; used=1
+        fi
+        [ "${line:0:1}" = ' ' ] || continue
+        printf -v padding '%*s' "$((width-used-1))" ''
+        prefix="$v"; suffix="$v"
+        if [ "$DGS_COLOR" -eq 1 ]; then
+            printf -v prefix '\033[%sm%s\033[0m' "${DGS_THEME[border]}" "$v"
+            suffix="$prefix"
+        fi
+        DGS_FRAME_LINES[$row]="$prefix${line:1}$padding$suffix"
+        DGS_FRAME_WIDTHS[$row]="$width"
+    done
+    printf -v inner '%*s' "$((width-2))" ''
+    inner="${inner// /$h}"
+    if [ "$split" -gt 0 ]; then
+        inner="${inner:0:split-1}$bm${inner:split}"
+    fi
+    dgs_frame_put "$((DGS_LINES-2))" 0 border "$bl$inner$br"
+    # Header is a labeled border; no large decorative ASCII logo.
+    local title=' DAIRN GAME STATION ' top_inner
+    case "$DGS_VIEW" in
+        monitor) title=" ${DGS_STRINGS[monitor_title]:-SYSTEM MONITOR} " ;;
+        settings) title=" ${DGS_STRINGS[settings_title]:-SETTINGS} " ;;
+    esac
+    printf -v top_inner '%*s' "$((width-2-${#title}))" ''
+    top_inner="${top_inner// /$h}"
+    DGS_FRAME_LINES[0]=""; DGS_FRAME_WIDTHS[0]=0
+    dgs_frame_put 0 0 border "$tl$h"
+    dgs_frame_put 0 2 title "$title"
+    dgs_frame_put 0 "$((2+${#title}))" border "${top_inner:1}$tr"
+}
+
 dgs_render_content() {
-    local i footer_row gpu_percent vram_percent spinner sample_text
+    local i footer_row gpu_percent vram_percent spinner sample_text split=0 divider='|'
     dgs_frame_init
     footer_row=$((DGS_LINES - 1))
     if [ "$DGS_VIEW" = main ]; then
         dgs_frame_put 0 2 title 'DAIRN GAME STATION'
         if [ "$DGS_COLUMNS" -ge 80 ] && [ "$DGS_LINES" -ge 20 ]; then
-            dgs_frame_put 2 2 border "${DGS_STRINGS[menu_title]:-MENU}"
-            dgs_draw_menu_items 3 2
+            split=32
+            case "${LC_ALL:-${LC_CTYPE:-${LANG:-C}}}:${TERM:-dumb}" in
+                *[Uu][Tt][Ff]*:linux|*[Uu][Tt][Ff]*:dumb) ;;
+                *[Uu][Tt][Ff]*:*) divider='│' ;;
+            esac
+            dgs_frame_put 2 2 title "${DGS_STRINGS[menu_title]:-MENU}"
+            dgs_draw_menu_items 3 2 28
+            for ((i=1; i<DGS_LINES-2; i++)); do
+                dgs_frame_put "$i" "$split" border "$divider"
+            done
             dgs_frame_put 2 34 title "${DGS_STRINGS[monitor_title]:-SYSTEM MONITOR}"
             dgs_draw_monitor 3 34
         else
@@ -277,8 +337,13 @@ dgs_render_content() {
     fi
     if [ -n "$DGS_STATUS" ]; then
         i=$((DGS_LINES - 2))
+        if [ "$DGS_COLUMNS" -ge 80 ] && [ "$DGS_LINES" -ge 20 ]; then
+            i=$((DGS_LINES - 3))
+            DGS_FRAME_LINES[$i]=""; DGS_FRAME_WIDTHS[$i]=0
+        fi
         dgs_frame_put "$i" 2 status "$DGS_STATUS"
     fi
+    dgs_frame_chrome "$split"
 }
 
 dgs_render() {
