@@ -1,28 +1,53 @@
-# DAIRN GAME STATION retro terminal menu.
+# DAIRN GAME STATION terminal menu.
 DGS_ASSET_ROOT=""
 DGS_CONFIG_FILE=""
 DGS_LOCALE="en"
+DGS_REDUCED_MOTION_OVERRIDE="${DGS_REDUCED_MOTION:-}"
 DGS_REDUCED_MOTION=0
 DGS_COLOR=0
 DGS_RESIZED=0
-DGS_FRAME=0
 DGS_SELECTED=0
 DGS_VIEW="main"
 DGS_STATUS=""
 DGS_SAVED_STTY=""
 DGS_PENDING_EXIT=0
 DGS_RENDERED_VIEW=""
-DGS_BACKGROUND="44"
+DGS_SAMPLE_INTERVAL=2
+DGS_WARN_CPU=85
+DGS_WARN_MEMORY=90
+DGS_WARN_GPU=95
+DGS_WARN_VRAM=90
+DGS_WARN_CPU_TEMP=85
+DGS_WARN_GPU_TEMP=85
+DGS_CPU_PERCENT=N/A
+DGS_CPU_TOTAL=N/A
+DGS_CPU_IDLE=N/A
+DGS_CPU_NAME=N/A
+DGS_CPU_TEMP=N/A
+DGS_MEM_USED=N/A
+DGS_MEM_TOTAL=N/A
+DGS_MEM_PERCENT=N/A
+DGS_GPU_COUNT=0
+DGS_INTEL_GPU=N/A
+DGS_SESSION=TTY
+DGS_SAMPLE_DIR=""
+DGS_PROBE_PID=""
+DGS_PROBE_STARTED=0
+DGS_LAST_SAMPLE_AT=-1
+DGS_NEXT_SAMPLE_AT=0
+DGS_CPU_PREV_TOTAL=""
+DGS_CPU_PREV_IDLE=""
+DGS_TELEMETRY_STALE=0
 declare -A DGS_STRINGS=()
 declare -A DGS_THEME=()
 declare -a DGS_PREVIOUS_FRAME=()
 declare -a DGS_FRAME_LINES=()
 declare -a DGS_FRAME_WIDTHS=()
-declare -a DGS_LOGO=()
-declare -a DGS_STEPPE=()
-declare -a DGS_SPRITE_IDLE=()
-declare -a DGS_SPRITE_BLINK=()
-declare -a DGS_SPRITE_FLY=()
+declare -a DGS_GPU_NAMES=()
+declare -a DGS_GPU_UTILS=()
+declare -a DGS_GPU_USED=()
+declare -a DGS_GPU_TOTAL=()
+declare -a DGS_GPU_TEMPS=()
 
 dgs_find_assets() {
     local binary_dir
@@ -67,24 +92,20 @@ dgs_text() {
 
 dgs_load_theme() {
     DGS_THEME=()
-    local key value colors color_pattern='^[0-9;]+$' theme_file="$DGS_ASSET_ROOT/themes/retro.conf"
+    local colors
     colors="$(tput colors 2>/dev/null || printf '0')"
-    if [[ "$colors" =~ ^[0-9]+$ ]] && [ "$colors" -ge 256 ] &&
-        [ -r "$DGS_ASSET_ROOT/themes/retro-256.conf" ]; then
-        theme_file="$DGS_ASSET_ROOT/themes/retro-256.conf"
+    DGS_THEME=([title]='1;36' [border]='36' [menu]='39' [selected]='1;32'
+        [monitor]='36' [good]='32' [warning]='33' [status]='31' [hint]='90')
+    if [[ "$colors" =~ ^[0-9]+$ ]] && [ "$colors" -ge 8 ] &&
+        [ "${TERM:-dumb}" != dumb ] && [ -z "${NO_COLOR:-}" ]; then
+        DGS_COLOR=1
+    else
+        DGS_COLOR=0
     fi
-    while IFS='=' read -r key value || [ -n "$key$value" ]; do
-        [[ "$key" =~ ^[a-z_0-9]+$ ]] || continue
-        case "$key" in
-            stars_*) ;;
-            *) [[ "$value" =~ $color_pattern ]] || continue ;;
-        esac
-        DGS_THEME["$key"]="$value"
-    done < "$theme_file"
-    DGS_BACKGROUND="${DGS_THEME[background]:-44}"
 }
 
 dgs_load_visual_assets() {
+    return 0
     DGS_LOGO=()
     DGS_STEPPE=()
     DGS_SPRITE_IDLE=()
@@ -119,6 +140,41 @@ dgs_load_config() {
                 reduced_motion)
                     case "$value" in 0|1) DGS_REDUCED_MOTION="$value" ;; esac
                     ;;
+                sample_interval)
+                    if [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1 ] && [ "$value" -le 60 ]; then
+                        DGS_SAMPLE_INTERVAL="$value"
+                    fi
+                    ;;
+                warn_cpu)
+                    if [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1 ] && [ "$value" -le 100 ]; then
+                        DGS_WARN_CPU="$value"
+                    fi
+                    ;;
+                warn_memory)
+                    if [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1 ] && [ "$value" -le 100 ]; then
+                        DGS_WARN_MEMORY="$value"
+                    fi
+                    ;;
+                warn_gpu)
+                    if [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1 ] && [ "$value" -le 100 ]; then
+                        DGS_WARN_GPU="$value"
+                    fi
+                    ;;
+                warn_vram)
+                    if [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1 ] && [ "$value" -le 100 ]; then
+                        DGS_WARN_VRAM="$value"
+                    fi
+                    ;;
+                warn_cpu_temp)
+                    if [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1 ] && [ "$value" -le 120 ]; then
+                        DGS_WARN_CPU_TEMP="$value"
+                    fi
+                    ;;
+                warn_gpu_temp)
+                    if [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1 ] && [ "$value" -le 120 ]; then
+                        DGS_WARN_GPU_TEMP="$value"
+                    fi
+                    ;;
             esac
         done < "$DGS_CONFIG_FILE"
     fi
@@ -131,7 +187,9 @@ dgs_load_config() {
             kk*|KK*) DGS_LOCALE=kk ;;
         esac
     fi
-    [ "${DGS_REDUCED_MOTION:-0}" = 1 ] && DGS_REDUCED_MOTION=1
+    case "$DGS_REDUCED_MOTION_OVERRIDE" in
+        0|1) DGS_REDUCED_MOTION="$DGS_REDUCED_MOTION_OVERRIDE" ;;
+    esac
 }
 
 dgs_save_config() {
@@ -145,8 +203,9 @@ dgs_save_config() {
         DGS_STATUS="$(dgs_text settings_save_error)"
         return 1
     }
-    if ! (umask 077; printf 'language=%s\nreduced_motion=%s\n' \
-        "$DGS_LOCALE" "$DGS_REDUCED_MOTION" > "$temp_file") ||
+    if ! (umask 077; printf 'language=%s\nreduced_motion=%s\nsample_interval=%s\nwarn_cpu=%s\nwarn_memory=%s\nwarn_gpu=%s\nwarn_vram=%s\nwarn_cpu_temp=%s\nwarn_gpu_temp=%s\n' \
+        "$DGS_LOCALE" "$DGS_REDUCED_MOTION" "$DGS_SAMPLE_INTERVAL" "$DGS_WARN_CPU" "$DGS_WARN_MEMORY" \
+        "$DGS_WARN_GPU" "$DGS_WARN_VRAM" "$DGS_WARN_CPU_TEMP" "$DGS_WARN_GPU_TEMP" > "$temp_file") ||
         ! mv -f -- "$temp_file" "$DGS_CONFIG_FILE"; then
         rm -f -- "$temp_file"
         DGS_STATUS="$(dgs_text settings_save_error)"
@@ -169,8 +228,7 @@ dgs_terminal_size() {
 dgs_color() {
     [ "$DGS_COLOR" -eq 1 ] || return 0
     case "${1:-accent}" in
-        reset) printf '\033[39m\033[%sm' "$DGS_BACKGROUND" ;;
-        background) printf '\033[%sm' "$DGS_BACKGROUND" ;;
+        reset) printf '\033[0m' ;;
         *) printf '\033[%sm' "${DGS_THEME[${1:-accent}]:-39}" ;;
     esac
 }
@@ -178,11 +236,7 @@ dgs_color() {
 dgs_read_key() {
     local key second third
     DGS_KEY=""
-    if [ "$DGS_REDUCED_MOTION" -eq 1 ]; then
-        IFS= read -r -s -N 1 key || return 1
-    else
-        IFS= read -r -s -N 1 -t 0.12 key || return 1
-    fi
+    IFS= read -r -s -N 1 -t 0.12 key || return 1
     if [ "$key" = $'\033' ]; then
         if IFS= read -r -s -N 1 -t 0.04 second; then
             if [[ "$second" == '[' || "$second" == 'O' ]] &&
@@ -213,6 +267,114 @@ dgs_cycle_language() {
     dgs_save_config || true
 }
 
+dgs_start_probe() {
+    [ -n "$DGS_SAMPLE_DIR" ] || return 0
+    if [ -n "$DGS_PROBE_PID" ] && kill -0 "$DGS_PROBE_PID" 2>/dev/null; then
+        return 0
+    fi
+    rm -f -- "$DGS_SAMPLE_DIR/result" "$DGS_SAMPLE_DIR/result.tmp"
+    (
+        dgs_telemetry_collect "$DGS_CPU_PREV_TOTAL" "$DGS_CPU_PREV_IDLE" > "$DGS_SAMPLE_DIR/result.tmp" &&
+            mv -f -- "$DGS_SAMPLE_DIR/result.tmp" "$DGS_SAMPLE_DIR/result"
+    ) >/dev/null 2>&1 &
+    DGS_PROBE_PID=$!
+    DGS_PROBE_STARTED=$SECONDS
+}
+
+dgs_apply_probe() {
+    local key value number field
+    DGS_GPU_NAMES=()
+    DGS_GPU_UTILS=()
+    DGS_GPU_USED=()
+    DGS_GPU_TOTAL=()
+    DGS_GPU_TEMPS=()
+    while IFS='=' read -r key value; do
+        case "$key" in
+            CPU_PERCENT) DGS_CPU_PERCENT="$value" ;;
+            CPU_TOTAL) DGS_CPU_TOTAL="$value" ;;
+            CPU_IDLE) DGS_CPU_IDLE="$value" ;;
+            CPU_NAME) DGS_CPU_NAME="$value" ;;
+            CPU_TEMP) DGS_CPU_TEMP="$value" ;;
+            MEM_USED) DGS_MEM_USED="$value" ;;
+            MEM_TOTAL) DGS_MEM_TOTAL="$value" ;;
+            MEM_PERCENT) DGS_MEM_PERCENT="$value" ;;
+            GPU_COUNT) DGS_GPU_COUNT="$value" ;;
+            INTEL_GPU) DGS_INTEL_GPU="$value" ;;
+            GPU_*_NAME|GPU_*_UTIL|GPU_*_VRAM_USED|GPU_*_VRAM_TOTAL|GPU_*_TEMP)
+                [[ "$key" =~ ^GPU_([0-9]+)_(NAME|UTIL|VRAM_USED|VRAM_TOTAL|TEMP)$ ]] || continue
+                number="${BASH_REMATCH[1]}"
+                field="${BASH_REMATCH[2]}"
+                case "$field" in
+                    NAME) DGS_GPU_NAMES[$number]="$value" ;;
+                    UTIL) DGS_GPU_UTILS[$number]="$value" ;;
+                    VRAM_USED) DGS_GPU_USED[$number]="$value" ;;
+                    VRAM_TOTAL) DGS_GPU_TOTAL[$number]="$value" ;;
+                    TEMP) DGS_GPU_TEMPS[$number]="$value" ;;
+                esac
+                ;;
+        esac
+    done < "$DGS_SAMPLE_DIR/result"
+    if dgs_telemetry_number "$DGS_CPU_TOTAL" && dgs_telemetry_number "$DGS_CPU_IDLE"; then
+        DGS_CPU_PREV_TOTAL="$DGS_CPU_TOTAL"
+        DGS_CPU_PREV_IDLE="$DGS_CPU_IDLE"
+    fi
+    DGS_LAST_SAMPLE_AT=$SECONDS
+    DGS_NEXT_SAMPLE_AT=$((DGS_LAST_SAMPLE_AT + DGS_SAMPLE_INTERVAL))
+    DGS_TELEMETRY_STALE=0
+    rm -f -- "$DGS_SAMPLE_DIR/result"
+}
+
+dgs_refresh_telemetry() {
+    local now=$SECONDS stale_after=$((DGS_SAMPLE_INTERVAL * 2))
+    if [ -n "$DGS_SAMPLE_DIR" ] && [ -f "$DGS_SAMPLE_DIR/result" ]; then
+        dgs_apply_probe
+        if [ -n "$DGS_PROBE_PID" ]; then
+            wait "$DGS_PROBE_PID" 2>/dev/null || true
+            DGS_PROBE_PID=""
+        fi
+    elif [ -n "$DGS_PROBE_PID" ] && ! kill -0 "$DGS_PROBE_PID" 2>/dev/null; then
+        wait "$DGS_PROBE_PID" 2>/dev/null || true
+        DGS_PROBE_PID=""
+        DGS_NEXT_SAMPLE_AT=$((now + 1))
+    fi
+    if [ -n "$DGS_PROBE_PID" ] && [ $((now - DGS_PROBE_STARTED)) -gt "$stale_after" ]; then
+        DGS_TELEMETRY_STALE=1
+    elif [ "$DGS_LAST_SAMPLE_AT" -ge 0 ] &&
+        [ $((now - DGS_LAST_SAMPLE_AT)) -gt "$stale_after" ]; then
+        DGS_TELEMETRY_STALE=1
+    fi
+    if [ -z "$DGS_PROBE_PID" ] && [ "$now" -ge "$DGS_NEXT_SAMPLE_AT" ]; then
+        dgs_start_probe
+    fi
+}
+
+dgs_start_monitoring() {
+    DGS_SAMPLE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dgs-monitor.XXXXXX" 2>/dev/null)" || {
+        DGS_STATUS="${DGS_STRINGS[monitor_temp_error]:-Telemetry unavailable}"
+        return 1
+    }
+    DGS_PROBE_PID=""
+    DGS_LAST_SAMPLE_AT=-1
+    DGS_NEXT_SAMPLE_AT=0
+    DGS_CPU_PREV_TOTAL=""
+    DGS_CPU_PREV_IDLE=""
+    DGS_SESSION="${XDG_SESSION_TYPE:-TTY}"
+    [ -n "${SSH_CONNECTION:-}" ] && DGS_SESSION=SSH
+    dgs_refresh_telemetry
+}
+
+dgs_stop_monitoring() {
+    if [ -n "$DGS_PROBE_PID" ]; then
+        wait "$DGS_PROBE_PID" 2>/dev/null || true
+        DGS_PROBE_PID=""
+    fi
+    if [ -n "$DGS_SAMPLE_DIR" ] && [ -d "$DGS_SAMPLE_DIR" ]; then
+        rm -f -- "$DGS_SAMPLE_DIR/result" "$DGS_SAMPLE_DIR/result.tmp"
+        rmdir -- "$DGS_SAMPLE_DIR" 2>/dev/null || true
+    fi
+    DGS_SAMPLE_DIR=""
+}
+
 dgs_suspend() {
     printf '\033[0m\033[?25h'
     stty echo icanon 2>/dev/null || true
@@ -235,6 +397,7 @@ dgs_resume() {
 dgs_signal_exit() {
     local exit_code="${1:-143}"
     trap - EXIT INT TERM WINCH
+    dgs_stop_monitoring
     printf '\033[0m\033[?25h'
     exit_tui_screen
     if [ -n "$DGS_SAVED_STTY" ]; then
@@ -288,20 +451,72 @@ dgs_main_key() {
 
 dgs_settings_key() {
     case "$DGS_KEY" in
-        up) DGS_SELECTED=$(( (DGS_SELECTED + 2) % 3 )) ;;
-        down) DGS_SELECTED=$(( (DGS_SELECTED + 1) % 3 )) ;;
+        up) DGS_SELECTED=$(( (DGS_SELECTED + 9) % 10 )) ;;
+        down) DGS_SELECTED=$(( (DGS_SELECTED + 1) % 10 )) ;;
         escape) DGS_VIEW=main; DGS_SELECTED=0 ;;
         enter|left|right)
             case "$DGS_SELECTED" in
                 0) dgs_cycle_language ;;
                 1)
-                    if [ "$DGS_REDUCED_MOTION" -eq 1 ]; then DGS_REDUCED_MOTION=0
-                    else DGS_REDUCED_MOTION=1
-                    fi
-                    dgs_save_config || true
+                    case "$DGS_SAMPLE_INTERVAL:$DGS_KEY" in
+                        1:right|1:enter) DGS_SAMPLE_INTERVAL=2 ;;
+                        1:left) DGS_SAMPLE_INTERVAL=10 ;;
+                        2:right|2:enter) DGS_SAMPLE_INTERVAL=5 ;;
+                        2:left) DGS_SAMPLE_INTERVAL=1 ;;
+                        5:right|5:enter) DGS_SAMPLE_INTERVAL=10 ;;
+                        5:left) DGS_SAMPLE_INTERVAL=2 ;;
+                        10:left) DGS_SAMPLE_INTERVAL=5 ;;
+                        10:right|10:enter) DGS_SAMPLE_INTERVAL=1 ;;
+                        *) DGS_SAMPLE_INTERVAL=2 ;;
+                    esac
+                    DGS_NEXT_SAMPLE_AT=0
                     ;;
-                2) DGS_VIEW=main; DGS_SELECTED=0 ;;
+                2)
+                    if [ "$DGS_KEY" = left ]; then DGS_WARN_CPU=$((DGS_WARN_CPU - 5))
+                    else DGS_WARN_CPU=$((DGS_WARN_CPU + 5))
+                    fi
+                    [ "$DGS_WARN_CPU" -ge 5 ] || DGS_WARN_CPU=5
+                    [ "$DGS_WARN_CPU" -le 100 ] || DGS_WARN_CPU=100
+                    ;;
+                3)
+                    if [ "$DGS_KEY" = left ]; then DGS_WARN_MEMORY=$((DGS_WARN_MEMORY - 5))
+                    else DGS_WARN_MEMORY=$((DGS_WARN_MEMORY + 5))
+                    fi
+                    [ "$DGS_WARN_MEMORY" -ge 5 ] || DGS_WARN_MEMORY=5
+                    [ "$DGS_WARN_MEMORY" -le 100 ] || DGS_WARN_MEMORY=100
+                    ;;
+                4)
+                    if [ "$DGS_KEY" = left ]; then DGS_WARN_GPU=$((DGS_WARN_GPU - 5))
+                    else DGS_WARN_GPU=$((DGS_WARN_GPU + 5))
+                    fi
+                    [ "$DGS_WARN_GPU" -ge 5 ] || DGS_WARN_GPU=5
+                    [ "$DGS_WARN_GPU" -le 100 ] || DGS_WARN_GPU=100
+                    ;;
+                5)
+                    if [ "$DGS_KEY" = left ]; then DGS_WARN_VRAM=$((DGS_WARN_VRAM - 5))
+                    else DGS_WARN_VRAM=$((DGS_WARN_VRAM + 5))
+                    fi
+                    [ "$DGS_WARN_VRAM" -ge 5 ] || DGS_WARN_VRAM=5
+                    [ "$DGS_WARN_VRAM" -le 100 ] || DGS_WARN_VRAM=100
+                    ;;
+                6)
+                    if [ "$DGS_KEY" = left ]; then DGS_WARN_CPU_TEMP=$((DGS_WARN_CPU_TEMP - 5))
+                    else DGS_WARN_CPU_TEMP=$((DGS_WARN_CPU_TEMP + 5))
+                    fi
+                    [ "$DGS_WARN_CPU_TEMP" -ge 40 ] || DGS_WARN_CPU_TEMP=40
+                    [ "$DGS_WARN_CPU_TEMP" -le 120 ] || DGS_WARN_CPU_TEMP=120
+                    ;;
+                7)
+                    if [ "$DGS_KEY" = left ]; then DGS_WARN_GPU_TEMP=$((DGS_WARN_GPU_TEMP - 5))
+                    else DGS_WARN_GPU_TEMP=$((DGS_WARN_GPU_TEMP + 5))
+                    fi
+                    [ "$DGS_WARN_GPU_TEMP" -ge 40 ] || DGS_WARN_GPU_TEMP=40
+                    [ "$DGS_WARN_GPU_TEMP" -le 120 ] || DGS_WARN_GPU_TEMP=120
+                    ;;
+                8) DGS_REDUCED_MOTION=$((1 - DGS_REDUCED_MOTION)) ;;
+                9) DGS_VIEW=main; DGS_SELECTED=0; return 0 ;;
             esac
+            dgs_save_config || true
             ;;
     esac
     return 0
@@ -326,14 +541,9 @@ dgs_menu() {
     dgs_load_config
     dgs_load_locale
     dgs_load_theme
-    dgs_load_visual_assets
-    if [ -t 1 ] && [ "${TERM:-dumb}" != "dumb" ] && [ -z "${NO_COLOR:-}" ]; then
-        DGS_COLOR=1
-    fi
     DGS_VIEW=main
     DGS_SELECTED=0
     DGS_STATUS=""
-    DGS_FRAME=0
     DGS_PENDING_EXIT=0
     DGS_RESIZED=1
     DGS_RENDERED_VIEW=""
@@ -349,9 +559,11 @@ dgs_menu() {
     fi
     dgs_install_signal_traps
     printf '\033[?25l'
+    dgs_start_monitoring || true
 
     local menu_rc=0
     while true; do
+        dgs_refresh_telemetry
         dgs_render
         dgs_read_key || true
         if [ "$DGS_PENDING_EXIT" -ne 0 ]; then
@@ -367,9 +579,9 @@ dgs_menu() {
                 monitor) dgs_monitor_key ;;
             esac
         fi
-        if [ "$DGS_REDUCED_MOTION" -eq 0 ]; then DGS_FRAME=$((DGS_FRAME + 1)); fi
     done
     trap - INT TERM WINCH
+    dgs_stop_monitoring
     printf '\033[0m\033[?25h'
     exit_tui_screen
     DGS_SAVED_STTY=""

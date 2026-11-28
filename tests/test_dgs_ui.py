@@ -96,12 +96,16 @@ class DgsUiTests(unittest.TestCase):
             self.send(b"\x1b[B")
         self.send(b"\r")
         settings = self.read_until(b"Language")
-        self.assertIn(b"Reduced motion", settings)
-
         self.send(b"\r")
         self.send(b"\x1b[B")
         self.send(b"\r")
+        for _ in range(7):
+            self.send(b"\x1b[B")
+        self.send(b"\r")
         config = self.config_root / "config" / "dgs" / "ui.conf"
+        self.assertIn("sample_interval=5", config.read_text())
+        self.assertIn("warn_gpu=95", config.read_text())
+        self.assertIn("warn_vram=90", config.read_text())
         self.assertIn("reduced_motion=1", config.read_text())
         self.send(b"\x1b")
         localized = self.read_until("КОЛЛЕКЦИЯ ИГР".encode())
@@ -121,121 +125,134 @@ class DgsUiTests(unittest.TestCase):
                 break
         return bytes(output)
 
-    def test_reduced_motion_menu_exits_on_escape(self):
-        output = self.start_menu(reduced_motion=True)
-        self.assertIn(b"GAME STATION", output)
+    def test_legacy_reduced_motion_setting_is_preserved_and_escape_restores_terminal(self):
+        legacy_config = self.config_root / "config" / "dgs" / "ui.conf"
+        legacy_config.parent.mkdir(parents=True)
+        legacy_config.write_text("language=en\nreduced_motion=1\n")
+        output = self.start_menu()
+        self.assertIn(b"DAIRN GAME STATION", output)
+        self.assertNotIn(b"UKI THE OWL", output)
         self.assertIn(b"\x1b[?25l", output)
+        self.send(b"\x1b[B" * 3)
+        self.send(b"\r")
+        settings = self.read_until(b"Reduced motion: ON")
+        self.assertIn(b"Sample interval: 2s", settings)
+        self.assertIn(b"Memory:", output)
+        self.send(b"\x1b")
         self.send(b"\x1b")
         self.assertEqual(self.process.wait(timeout=3), 0)
         self.assertEqual(termios.tcgetattr(self.slave), self.original_termios)
         self.assertIn(b"\x1b[?25h", self.drain_output())
 
-    def test_visual_layout_has_logo_owl_menu_and_monitor_panel(self):
+    def test_reduced_motion_override_keeps_live_telemetry_enabled(self):
+        output = self.start_menu(reduced_motion=True)
+        self.assertIn(b"Memory:", output)
+        for _ in range(3):
+            self.send(b"\x1b[B")
+        self.send(b"\r")
+        settings = self.read_until(b"Reduced motion: ON")
+        self.assertIn(b"Sample interval: 2s", settings)
+        self.send(b"\x1b")
+        self.send(b"\x1b")
+        self.assertEqual(self.process.wait(timeout=3), 0)
+
+    def test_wide_layout_shows_static_menu_and_live_monitor(self):
         output = self.start_menu() + self.drain_output()
         text = self.plain_text(output)
-        rows = text.splitlines()
-        owl_row = next(i for i, row in enumerate(rows) if "o   o" in row)
-        menu_row = next(i for i, row in enumerate(rows)
-                        if "01. GAME COLLECTION" in row)
-
-        self.assertIn("DDDD", text)
-        self.assertIn("GAME STATION", text)
-        self.assertEqual(owl_row, menu_row + 2)
-        self.assertLess(rows[owl_row].index("o   o"),
-                        rows[menu_row].index("01. GAME COLLECTION"))
+        self.assertIn("DAIRN GAME STATION", text)
+        self.assertIn("01. GAME COLLECTION", text)
+        self.assertIn("02. GAMECTL DASHBOARD", text)
+        self.assertNotIn("DAIRN GAMES", text)
         self.assertIn("SYSTEM MONITOR", text)
-        self.assertIn("CPU: N/A", text)
-        self.assertIn("MEMORY: N/A", text)
-        self.assertIn("GPU: N/A", text)
-        self.assertRegex(output, rb"\x1b\[(?:44|48;5;17)m")
+        self.assertIn("CPU temperature", text)
+        self.assertIn("Memory:", text)
+        self.assertIn("[----------] N/A", text)
+        self.assertNotIn("UKI THE OWL", text)
+        self.assertNotIn("READY TO PLAY", text)
+        self.assertRegex(output, rb"\x1b\[(?:1;)?(?:32|36)m")
         self.assertIn(b"\x1b[?25l", output)
 
-    def test_compact_dimensions_keep_owl_menu_and_monitor_panel_aligned(self):
+    def test_compact_dimensions_keep_monitor_and_menu_visible(self):
         output = self.start_menu(reduced_motion=True, columns=70, lines=20)
-        rows = self.plain_text(output).splitlines()
-        owl_row = next(i for i, row in enumerate(rows) if "o   o" in row)
-        menu_row = next(i for i, row in enumerate(rows)
-                        if "01. GAME COLLECTION" in row)
-
-        self.assertEqual(owl_row, menu_row + 2)
-        self.assertLess(rows[owl_row].index("o   o"),
-                        rows[menu_row].index("01. GAME COLLECTION"))
-        self.assertIn("SYSTEM MONITOR", "\n".join(rows))
-        self.assertIn("CPU: N/A", "\n".join(rows))
+        text = self.plain_text(output)
+        self.assertIn("01. GAME COLLECTION", text)
+        self.assertIn("SYSTEM MONITOR", text)
+        self.assertIn("CPU temperature", text)
+        self.assertNotIn("o   o", text)
         self.send(b"\x1b")
         self.assertEqual(self.process.wait(timeout=3), 0)
 
-    def test_narrow_layout_keeps_menu_clear_of_owl_and_monitor_values(self):
+    def test_narrow_layout_keeps_controls_and_menu_visible(self):
+        output = self.start_menu(reduced_motion=True, columns=50, lines=20)
+        text = self.plain_text(output)
+        self.assertIn("01. GAME COLLECTION", text)
+        self.assertIn("SYSTEM MONITOR", text)
+        self.assertNotIn("o   o", text)
+        self.send(b"\x1b")
+        self.assertEqual(self.process.wait(timeout=3), 0)
+
+    def test_narrow_rows_fit_terminal_width(self):
         output = self.start_menu(reduced_motion=True, columns=50, lines=20)
         rows = self.plain_text(output).splitlines()
-        owl_row = next(i for i, row in enumerate(rows) if "o   o" in row)
-        menu_row = next(i for i, row in enumerate(rows)
-                        if "01. GAME COLLECTION" in row)
-
-        self.assertEqual(owl_row, menu_row + 2)
-        self.assertLess(rows[menu_row].index("01. GAME COLLECTION"), 50)
-        self.assertIn("CPU: N/A", "\n".join(rows))
-        self.assertIn("GPU: N/A", "\n".join(rows))
+        self.assertTrue(all(len(row) <= 50 for row in rows))
         self.send(b"\x1b")
         self.assertEqual(self.process.wait(timeout=3), 0)
 
-    def test_redesigned_frame_borders_share_the_same_width(self):
-        output = self.start_menu(reduced_motion=True) + self.drain_output()
-        rows = self.plain_text(output).splitlines()
-        borders = [row for row in rows if row.strip().startswith("+")
-                   and row.strip().endswith("+")]
-        self.assertGreaterEqual(len(borders), 3)
-        self.assertEqual(len({len(row.strip()) for row in borders}), 1)
-        self.assertEqual(len({len(row) - len(row.lstrip()) for row in borders}), 1)
-        self.send(b"\x1b")
-        self.assertEqual(self.process.wait(timeout=3), 0)
-
-    def test_16_color_terminal_uses_dark_blue_background(self):
+    def test_16_color_terminal_uses_foreground_colors_without_background_fill(self):
         self.env["TERM"] = "linux"
         output = self.start_menu(reduced_motion=True)
-        self.assertIn(b"\x1b[44m", output)
+        self.assertRegex(output, rb"\x1b\[(?:1;)?(?:32|36)m")
+        self.assertNotIn(b"\x1b[44m", output)
         self.send(b"\x1b")
         self.assertEqual(self.process.wait(timeout=3), 0)
 
-    def test_idle_animation_updates_only_dirty_rows(self):
+    def test_idle_menu_has_no_animation_or_repeated_full_redraw(self):
         self.start_menu()
         self.drain_output()
-        time.sleep(0.45)
+        time.sleep(0.5)
+        self.drain_output()
+        time.sleep(0.35)
         output = self.drain_output()
 
         self.assertNotIn(b"\x1b[2J", output)
-        self.assertNotIn(b"\x1b[J", output)
-        self.assertRegex(output, rb"\x1b\[\d+;1H")
-        self.assertIn(b"\x1b[K", output)
-        self.assertNotIn(b"GAME STATION", output)
-        self.assertNotIn(b"SYSTEM MONITOR", output)
-        self.assertIn(b"01. GAME COLLECTION", output)
-        menu_updates = []
-        for match in re.finditer(rb"\x1b\[(\d+);1H(.*?)(?=\x1b\[K)", output, re.S):
-            row = self.plain_text(match.group(2)).encode()
-            label = row.find(b"01. GAME COLLECTION")
-            if label >= 0:
-                menu_updates.append((label, row[label - 4:label]))
-        self.assertGreaterEqual(len(menu_updates), 2)
-        self.assertEqual(len({position for position, _ in menu_updates}), 1)
-        self.assertEqual({prefix for _, prefix in menu_updates}, {b" >  ", b" >> "})
+        self.assertEqual(output, b"")
 
-    def test_monitor_uses_deferred_values_and_returns_to_menu(self):
+    def test_monitor_shows_hardware_metrics_and_returns_to_menu(self):
         self.start_menu()
         self.drain_output()
         self.send(b"\x1b[B")
         self.send(b"\x1b[B")
         self.send(b"\r")
-        monitor = self.read_until(b"CPU: N/A")
+        monitor = self.read_until(b"CPU temperature")
         self.assertIn(b"\x1b[2J", monitor)
-        self.assertIn(b"CPU: N/A", monitor)
-        self.assertIn(b"planned for Phase 3", monitor)
+        self.assertIn(b"Memory:", monitor)
+        self.assertNotIn(b"planned for Phase 3", monitor)
 
         self.send(b"\r")
         self.read_until(b"GAME COLLECTION")
         self.send(b"\x1b")
         self.assertEqual(self.process.wait(timeout=3), 0)
         self.assertEqual(termios.tcgetattr(self.slave), self.original_termios)
+
+    def test_no_color_environment_disables_sgr_colors(self):
+        self.env["NO_COLOR"] = "1"
+        output = self.start_menu()
+        self.assertNotRegex(output, rb"\x1b\[(?:[1-9][0-9]*(?:;[0-9]+)*)m")
+        self.send(b"\x1b")
+        self.assertEqual(self.process.wait(timeout=3), 0)
+
+    def test_navigation_remains_responsive_during_nvidia_timeout(self):
+        stub_dir = self.config_root / "bin"
+        stub_dir.mkdir()
+        nvidia = stub_dir / "nvidia-smi"
+        nvidia.write_text("#!/bin/sh\nexec sleep 5\n")
+        nvidia.chmod(0o755)
+        self.env["PATH"] = f"{stub_dir}:{self.env.get('PATH', '')}"
+        self.start_menu()
+        started = time.monotonic()
+        self.send(b"\x1b")
+        self.assertEqual(self.process.wait(timeout=3), 0)
+        self.assertLess(time.monotonic() - started, 2.5)
 
     def test_kazakh_locale_is_rendered(self):
         output = self.start_menu(language="kk") + self.drain_output()

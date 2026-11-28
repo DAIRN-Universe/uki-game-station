@@ -4,7 +4,7 @@
 
 ### A lightweight Linux terminal gaming platform powered by `gamectl`
 
-*Inspired by NES multicart menus. Үкі (Uki), the owl, is the DAIRN GAME STATION mascot.*
+*A minimal, color-coded hardware monitor and launcher menu for Linux gaming.*
 
 [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20SteamDeck-blue?style=for-the-badge&logo=linux&logoColor=white)](https://github.com/DAIRN-Universe/uki-game-station)
 [![Shell](https://img.shields.io/badge/Shell-POSIX%20Bash-4EAA25?style=for-the-badge&logo=gnu-bash&logoColor=white)](https://github.com/DAIRN-Universe/uki-game-station)
@@ -23,6 +23,8 @@ curl -fsSL https://raw.githubusercontent.com/DAIRN-Universe/uki-game-station/mai
 
 ---
 
+The following illustrative dashboard is the existing `gamectl` interface; the separate `dgs` entry point opens the minimal monitor described below.
+
 ```text
 ╭─ GAMECTL SOVEREIGN COCKPIT ──────────────────┬─ RUNTIME INSPECTION ──────────────────────────────╮
 │ [GBE_FORK]  Hades II                         │ AppID     : 1145360 (Hades II)                    │
@@ -37,9 +39,9 @@ curl -fsSL https://raw.githubusercontent.com/DAIRN-Universe/uki-game-station/mai
 ╰──────────────────────────────────────────────┴───────────────────────────────────────────────────╯
 ```
 
-**DAIRN GAME STATION (DGS)** is a text-first Linux gaming platform built on the existing `gamectl` project. `dgs` opens a full-screen, animated NES-inspired terminal menu; the established `gamectl` command and its CLI remain available and unchanged. The menu routes Game Collection and DAIRN Games to the existing gamectl screens, provides a localized settings view, and labels live telemetry as a later phase rather than inventing values.
+**DAIRN GAME STATION (DGS)** is a text-first Linux gaming platform built on the existing `gamectl` project. `dgs` opens a minimal, color-coded terminal menu; the established `gamectl` command and CLI remain available and unchanged. The menu routes Game Collection and the explicit gamectl dashboard entry to existing screens, and its monitor samples CPU, memory, temperature, NVIDIA GPU/VRAM, and Intel GPU utilization where the system exposes those readings.
 
-The DGS menu runs in a Linux TTY or SSH terminal without Xorg/Wayland. Use the arrow keys to navigate, `Enter` to select, and `Esc` to return or exit. Settings cycle English/Russian/Kazakh and toggle reduced motion; `DGS_LANG=en|ru|kk` and `DGS_REDUCED_MOTION=1` can also be used as environment overrides. Game collection and dashboard actions use the existing `fzf`-based gamectl screens and require `fzf`.
+The DGS menu runs in a Linux TTY or SSH terminal without Xorg/Wayland. Use the arrow keys to navigate, `Enter` to select, and `Esc` to return or exit. Settings cycle English/Russian/Kazakh, preserve reduced-motion preference, configure the 1/2/5/10-second sampling interval, and set CPU, memory, GPU, VRAM, and temperature warning thresholds. `DGS_LANG=en|ru|kk` and `DGS_REDUCED_MOTION=0|1` can override locale and motion preference; settings are stored under `${XDG_CONFIG_HOME:-~/.config}/dgs/ui.conf`. Sampling is read-only and asynchronous; unavailable or stale readings are shown as `N/A` or `STALE`, not as fabricated zeroes. Game collection and dashboard actions use the existing `fzf`-based gamectl screens and require `fzf`.
 
 It uses the existing native CLI/TUI, isolated runtime prefixes, local multiplayer configuration, and savegame snapshots. The original `gamectl` project and its MIT notices remain attributed; follow [the project purpose](docs/SOVEREIGN_ORIGINAL_PURPOSE.md) when changing its standalone runtime. Legacy Steam bridge commands are not an implementation target or a fix for standalone failures.
 
@@ -134,7 +136,7 @@ nix run github:DAIRN-Universe/uki-game-station
 nix shell github:DAIRN-Universe/uki-game-station#gamectl -c dgs
 ```
 
-The installer provides both `dgs` and the compatible `gamectl` / `game` commands. `dgs` opens the animated DAIRN GAME STATION menu, while `gamectl` retains its existing dashboard and CLI behavior. The installer also provides the `DAIRN GAME STATION` desktop launcher alongside the existing `gamectl` launcher.
+The installer provides both `dgs` and the compatible `gamectl` / `game` commands. `dgs` opens the minimal DAIRN GAME STATION menu, while `gamectl` retains its existing dashboard and CLI behavior. The installer also provides the `DAIRN GAME STATION` desktop launcher alongside the existing `gamectl` launcher.
 
 Debian packages can be built from this checkout with `make pkg-deb`. Third-party AUR, Homebrew, and PyPI listings are not maintained by this fork; verify their source before installing. The Nix flake commands above explicitly use this fork.
 
@@ -146,7 +148,7 @@ Debian packages can be built from this checkout with `make pkg-deb`. Third-party
 
 ### 1. Interactive TUI Navigation
 ```bash
-dgs                  # Launch the animated DAIRN GAME STATION menu
+dgs                  # Launch the minimal DAIRN GAME STATION monitor menu
 gamectl dgs-menu     # Open the same menu from the gamectl CLI
 gamectl               # Launch Master Dashboard Hub TUI
 gamectl library       # Open Game Library TUI directly (alias: list-ui)
@@ -370,8 +372,8 @@ gamectl scan-saves "$HOME/Games/WindowsGame"
 | `GAMECTL_RUNTIME_DIR` | Override standalone Steam Runtime directory (default `~/.local/share/gamectl/runtime/steam-runtime`). |
 | `GAMECTL_NATIVE_RUNTIME` | Set to `host` / `off` to bypass Steam Runtime wrapper for native Linux games. |
 | `DGS_LANG` | DGS menu locale override: `en`, `ru`, or `kk`. |
-| `DGS_REDUCED_MOTION` | Set to `1` to disable DGS menu animation. |
-| `XDG_CONFIG_HOME/dgs/ui.conf` | Persisted DGS language and reduced-motion settings. |
+| `DGS_REDUCED_MOTION` | Set to `1` to preserve the DGS reduced-motion preference; telemetry updates continue normally. |
+| `XDG_CONFIG_HOME/dgs/ui.conf` | Persisted DGS language, reduced-motion preference, sampling interval, and warning thresholds. |
 | `XDG_RUNTIME_DIR/gamectl-$UID/` | Ephemeral runtime directory for active game tracking, exit events, and locks. |
 
 ---
@@ -389,13 +391,15 @@ uki-game-station/
 ├── docs/
 │   ├── ARCHITECTURE.md  # Deep dive into headless Linux game management architecture
 │   ├── GUIDE.md         # Operational handbook, prefix isolation, and disaster recovery
+│   ├── DGS-03.md        # DGS-03 monitoring design, acceptance, and verification
 │   └── captures/        # DGS terminal captures
-├── assets/dgs/          # DGS locale, sprite, and theme resources
+├── assets/dgs/          # DGS locales; old sprites/themes are retained but unused
 ├── packaging/
 │   ├── arch/            # Arch Linux PKGBUILD & AUR recipes
 │   └── debian/          # Debian .deb packaging script
 ├── scripts/
 │   ├── build.sh         # Source-to-bundle deterministic compilation script
+│   ├── capture_dgs_pty.py # Capture visible DGS screen at standard PTY sizes
 │   ├── build-depot-dl.sh # Native Rust Steam CDN depot downloader compiler
 │   └── check_loc_budget.sh # Module LOC budget & legacy ratchet guard
 ├── src/
@@ -404,17 +408,20 @@ uki-game-station/
 │   ├── runners/         # Wrappers, Proton/Wine prefix & runtime provisioners, launcher, sync, GBE
 │   ├── steam/           # Multi-path discovery, identity, CDN downloader, manifests, fixes
 │   ├── stores/          # Store interface registry & Steam/GOG/Epic/Amazon adapters
-│   ├── tui/             # Master dashboard, previews, stores, and DGS terminal menu
+│   ├── tui/             # Master dashboard, DGS menu, minimal renderer, and telemetry
 │   └── main.sh          # Subshell exports and CLI command dispatcher
 ├── tests/
 │   ├── test_cli.sh      # Existing CLI regression & integrity harness
 │   ├── test_dgs_foundation.py # DGS entry point compatibility tests
-│   └── test_dgs_ui.py   # DGS pseudo-terminal behavior and restoration tests
+│   ├── test_dgs_ui.py   # DGS pseudo-terminal behavior and restoration tests
+│   ├── test_dgs_telemetry.py # Fixture-based procfs/sysfs and GPU probe tests
+│   └── test_dgs_indicators.py # Fixed-width metric bars and stale status tests
 ├── dgs.desktop          # DAIRN GAME STATION desktop launcher
 ├── gamectl.desktop      # FreeDesktop application launcher entry
 ├── install.sh           # Turnkey installation script
 ├── DGS-01.md            # Phase 1 implementation and verification record
 ├── DGS-02.md            # Phase 2 implementation and verification record
+├── DGS-03.md            # Minimal terminal UI and live monitoring record
 └── README.md            # Project overview, installation, and command dictionary
 ```
 

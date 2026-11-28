@@ -68,7 +68,7 @@ gamectl - Sovereign TUI Game Manager & Launcher (Zero-Bloat)
 
 Usage:
   gamectl [menu]      Open Master Dashboard Hub TUI (alias: dashboard)
-  gamectl dgs-menu    Open the DAIRN GAME STATION animated terminal menu
+  gamectl dgs-menu    Open the DAIRN GAME STATION terminal menu
   gamectl library     Open Game Library TUI directly (alias: list-ui)
   gamectl config [set <k> <v>|get <k>|list]
                       Open global configuration menu or read/write settings (~/.config/gamectl/config)
@@ -16931,31 +16931,56 @@ preview_dashboard() {
 }
 
 # --- [MODULE] src/tui/75_dgs_menu.sh ---
-# DAIRN GAME STATION retro terminal menu.
+# DAIRN GAME STATION terminal menu.
 DGS_ASSET_ROOT=""
 DGS_CONFIG_FILE=""
 DGS_LOCALE="en"
+DGS_REDUCED_MOTION_OVERRIDE="${DGS_REDUCED_MOTION:-}"
 DGS_REDUCED_MOTION=0
 DGS_COLOR=0
 DGS_RESIZED=0
-DGS_FRAME=0
 DGS_SELECTED=0
 DGS_VIEW="main"
 DGS_STATUS=""
 DGS_SAVED_STTY=""
 DGS_PENDING_EXIT=0
 DGS_RENDERED_VIEW=""
-DGS_BACKGROUND="44"
+DGS_SAMPLE_INTERVAL=2
+DGS_WARN_CPU=85
+DGS_WARN_MEMORY=90
+DGS_WARN_GPU=95
+DGS_WARN_VRAM=90
+DGS_WARN_CPU_TEMP=85
+DGS_WARN_GPU_TEMP=85
+DGS_CPU_PERCENT=N/A
+DGS_CPU_TOTAL=N/A
+DGS_CPU_IDLE=N/A
+DGS_CPU_NAME=N/A
+DGS_CPU_TEMP=N/A
+DGS_MEM_USED=N/A
+DGS_MEM_TOTAL=N/A
+DGS_MEM_PERCENT=N/A
+DGS_GPU_COUNT=0
+DGS_INTEL_GPU=N/A
+DGS_SESSION=TTY
+DGS_SAMPLE_DIR=""
+DGS_PROBE_PID=""
+DGS_PROBE_STARTED=0
+DGS_LAST_SAMPLE_AT=-1
+DGS_NEXT_SAMPLE_AT=0
+DGS_CPU_PREV_TOTAL=""
+DGS_CPU_PREV_IDLE=""
+DGS_TELEMETRY_STALE=0
 declare -A DGS_STRINGS=()
 declare -A DGS_THEME=()
 declare -a DGS_PREVIOUS_FRAME=()
 declare -a DGS_FRAME_LINES=()
 declare -a DGS_FRAME_WIDTHS=()
-declare -a DGS_LOGO=()
-declare -a DGS_STEPPE=()
-declare -a DGS_SPRITE_IDLE=()
-declare -a DGS_SPRITE_BLINK=()
-declare -a DGS_SPRITE_FLY=()
+declare -a DGS_GPU_NAMES=()
+declare -a DGS_GPU_UTILS=()
+declare -a DGS_GPU_USED=()
+declare -a DGS_GPU_TOTAL=()
+declare -a DGS_GPU_TEMPS=()
 
 dgs_find_assets() {
     local binary_dir
@@ -17000,24 +17025,20 @@ dgs_text() {
 
 dgs_load_theme() {
     DGS_THEME=()
-    local key value colors color_pattern='^[0-9;]+$' theme_file="$DGS_ASSET_ROOT/themes/retro.conf"
+    local colors
     colors="$(tput colors 2>/dev/null || printf '0')"
-    if [[ "$colors" =~ ^[0-9]+$ ]] && [ "$colors" -ge 256 ] &&
-        [ -r "$DGS_ASSET_ROOT/themes/retro-256.conf" ]; then
-        theme_file="$DGS_ASSET_ROOT/themes/retro-256.conf"
+    DGS_THEME=([title]='1;36' [border]='36' [menu]='39' [selected]='1;32'
+        [monitor]='36' [good]='32' [warning]='33' [status]='31' [hint]='90')
+    if [[ "$colors" =~ ^[0-9]+$ ]] && [ "$colors" -ge 8 ] &&
+        [ "${TERM:-dumb}" != dumb ] && [ -z "${NO_COLOR:-}" ]; then
+        DGS_COLOR=1
+    else
+        DGS_COLOR=0
     fi
-    while IFS='=' read -r key value || [ -n "$key$value" ]; do
-        [[ "$key" =~ ^[a-z_0-9]+$ ]] || continue
-        case "$key" in
-            stars_*) ;;
-            *) [[ "$value" =~ $color_pattern ]] || continue ;;
-        esac
-        DGS_THEME["$key"]="$value"
-    done < "$theme_file"
-    DGS_BACKGROUND="${DGS_THEME[background]:-44}"
 }
 
 dgs_load_visual_assets() {
+    return 0
     DGS_LOGO=()
     DGS_STEPPE=()
     DGS_SPRITE_IDLE=()
@@ -17052,6 +17073,41 @@ dgs_load_config() {
                 reduced_motion)
                     case "$value" in 0|1) DGS_REDUCED_MOTION="$value" ;; esac
                     ;;
+                sample_interval)
+                    if [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1 ] && [ "$value" -le 60 ]; then
+                        DGS_SAMPLE_INTERVAL="$value"
+                    fi
+                    ;;
+                warn_cpu)
+                    if [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1 ] && [ "$value" -le 100 ]; then
+                        DGS_WARN_CPU="$value"
+                    fi
+                    ;;
+                warn_memory)
+                    if [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1 ] && [ "$value" -le 100 ]; then
+                        DGS_WARN_MEMORY="$value"
+                    fi
+                    ;;
+                warn_gpu)
+                    if [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1 ] && [ "$value" -le 100 ]; then
+                        DGS_WARN_GPU="$value"
+                    fi
+                    ;;
+                warn_vram)
+                    if [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1 ] && [ "$value" -le 100 ]; then
+                        DGS_WARN_VRAM="$value"
+                    fi
+                    ;;
+                warn_cpu_temp)
+                    if [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1 ] && [ "$value" -le 120 ]; then
+                        DGS_WARN_CPU_TEMP="$value"
+                    fi
+                    ;;
+                warn_gpu_temp)
+                    if [[ "$value" =~ ^[0-9]+$ ]] && [ "$value" -ge 1 ] && [ "$value" -le 120 ]; then
+                        DGS_WARN_GPU_TEMP="$value"
+                    fi
+                    ;;
             esac
         done < "$DGS_CONFIG_FILE"
     fi
@@ -17064,7 +17120,9 @@ dgs_load_config() {
             kk*|KK*) DGS_LOCALE=kk ;;
         esac
     fi
-    [ "${DGS_REDUCED_MOTION:-0}" = 1 ] && DGS_REDUCED_MOTION=1
+    case "$DGS_REDUCED_MOTION_OVERRIDE" in
+        0|1) DGS_REDUCED_MOTION="$DGS_REDUCED_MOTION_OVERRIDE" ;;
+    esac
 }
 
 dgs_save_config() {
@@ -17078,8 +17136,9 @@ dgs_save_config() {
         DGS_STATUS="$(dgs_text settings_save_error)"
         return 1
     }
-    if ! (umask 077; printf 'language=%s\nreduced_motion=%s\n' \
-        "$DGS_LOCALE" "$DGS_REDUCED_MOTION" > "$temp_file") ||
+    if ! (umask 077; printf 'language=%s\nreduced_motion=%s\nsample_interval=%s\nwarn_cpu=%s\nwarn_memory=%s\nwarn_gpu=%s\nwarn_vram=%s\nwarn_cpu_temp=%s\nwarn_gpu_temp=%s\n' \
+        "$DGS_LOCALE" "$DGS_REDUCED_MOTION" "$DGS_SAMPLE_INTERVAL" "$DGS_WARN_CPU" "$DGS_WARN_MEMORY" \
+        "$DGS_WARN_GPU" "$DGS_WARN_VRAM" "$DGS_WARN_CPU_TEMP" "$DGS_WARN_GPU_TEMP" > "$temp_file") ||
         ! mv -f -- "$temp_file" "$DGS_CONFIG_FILE"; then
         rm -f -- "$temp_file"
         DGS_STATUS="$(dgs_text settings_save_error)"
@@ -17102,8 +17161,7 @@ dgs_terminal_size() {
 dgs_color() {
     [ "$DGS_COLOR" -eq 1 ] || return 0
     case "${1:-accent}" in
-        reset) printf '\033[39m\033[%sm' "$DGS_BACKGROUND" ;;
-        background) printf '\033[%sm' "$DGS_BACKGROUND" ;;
+        reset) printf '\033[0m' ;;
         *) printf '\033[%sm' "${DGS_THEME[${1:-accent}]:-39}" ;;
     esac
 }
@@ -17111,11 +17169,7 @@ dgs_color() {
 dgs_read_key() {
     local key second third
     DGS_KEY=""
-    if [ "$DGS_REDUCED_MOTION" -eq 1 ]; then
-        IFS= read -r -s -N 1 key || return 1
-    else
-        IFS= read -r -s -N 1 -t 0.12 key || return 1
-    fi
+    IFS= read -r -s -N 1 -t 0.12 key || return 1
     if [ "$key" = $'\033' ]; then
         if IFS= read -r -s -N 1 -t 0.04 second; then
             if [[ "$second" == '[' || "$second" == 'O' ]] &&
@@ -17146,6 +17200,114 @@ dgs_cycle_language() {
     dgs_save_config || true
 }
 
+dgs_start_probe() {
+    [ -n "$DGS_SAMPLE_DIR" ] || return 0
+    if [ -n "$DGS_PROBE_PID" ] && kill -0 "$DGS_PROBE_PID" 2>/dev/null; then
+        return 0
+    fi
+    rm -f -- "$DGS_SAMPLE_DIR/result" "$DGS_SAMPLE_DIR/result.tmp"
+    (
+        dgs_telemetry_collect "$DGS_CPU_PREV_TOTAL" "$DGS_CPU_PREV_IDLE" > "$DGS_SAMPLE_DIR/result.tmp" &&
+            mv -f -- "$DGS_SAMPLE_DIR/result.tmp" "$DGS_SAMPLE_DIR/result"
+    ) >/dev/null 2>&1 &
+    DGS_PROBE_PID=$!
+    DGS_PROBE_STARTED=$SECONDS
+}
+
+dgs_apply_probe() {
+    local key value number field
+    DGS_GPU_NAMES=()
+    DGS_GPU_UTILS=()
+    DGS_GPU_USED=()
+    DGS_GPU_TOTAL=()
+    DGS_GPU_TEMPS=()
+    while IFS='=' read -r key value; do
+        case "$key" in
+            CPU_PERCENT) DGS_CPU_PERCENT="$value" ;;
+            CPU_TOTAL) DGS_CPU_TOTAL="$value" ;;
+            CPU_IDLE) DGS_CPU_IDLE="$value" ;;
+            CPU_NAME) DGS_CPU_NAME="$value" ;;
+            CPU_TEMP) DGS_CPU_TEMP="$value" ;;
+            MEM_USED) DGS_MEM_USED="$value" ;;
+            MEM_TOTAL) DGS_MEM_TOTAL="$value" ;;
+            MEM_PERCENT) DGS_MEM_PERCENT="$value" ;;
+            GPU_COUNT) DGS_GPU_COUNT="$value" ;;
+            INTEL_GPU) DGS_INTEL_GPU="$value" ;;
+            GPU_*_NAME|GPU_*_UTIL|GPU_*_VRAM_USED|GPU_*_VRAM_TOTAL|GPU_*_TEMP)
+                [[ "$key" =~ ^GPU_([0-9]+)_(NAME|UTIL|VRAM_USED|VRAM_TOTAL|TEMP)$ ]] || continue
+                number="${BASH_REMATCH[1]}"
+                field="${BASH_REMATCH[2]}"
+                case "$field" in
+                    NAME) DGS_GPU_NAMES[$number]="$value" ;;
+                    UTIL) DGS_GPU_UTILS[$number]="$value" ;;
+                    VRAM_USED) DGS_GPU_USED[$number]="$value" ;;
+                    VRAM_TOTAL) DGS_GPU_TOTAL[$number]="$value" ;;
+                    TEMP) DGS_GPU_TEMPS[$number]="$value" ;;
+                esac
+                ;;
+        esac
+    done < "$DGS_SAMPLE_DIR/result"
+    if dgs_telemetry_number "$DGS_CPU_TOTAL" && dgs_telemetry_number "$DGS_CPU_IDLE"; then
+        DGS_CPU_PREV_TOTAL="$DGS_CPU_TOTAL"
+        DGS_CPU_PREV_IDLE="$DGS_CPU_IDLE"
+    fi
+    DGS_LAST_SAMPLE_AT=$SECONDS
+    DGS_NEXT_SAMPLE_AT=$((DGS_LAST_SAMPLE_AT + DGS_SAMPLE_INTERVAL))
+    DGS_TELEMETRY_STALE=0
+    rm -f -- "$DGS_SAMPLE_DIR/result"
+}
+
+dgs_refresh_telemetry() {
+    local now=$SECONDS stale_after=$((DGS_SAMPLE_INTERVAL * 2))
+    if [ -n "$DGS_SAMPLE_DIR" ] && [ -f "$DGS_SAMPLE_DIR/result" ]; then
+        dgs_apply_probe
+        if [ -n "$DGS_PROBE_PID" ]; then
+            wait "$DGS_PROBE_PID" 2>/dev/null || true
+            DGS_PROBE_PID=""
+        fi
+    elif [ -n "$DGS_PROBE_PID" ] && ! kill -0 "$DGS_PROBE_PID" 2>/dev/null; then
+        wait "$DGS_PROBE_PID" 2>/dev/null || true
+        DGS_PROBE_PID=""
+        DGS_NEXT_SAMPLE_AT=$((now + 1))
+    fi
+    if [ -n "$DGS_PROBE_PID" ] && [ $((now - DGS_PROBE_STARTED)) -gt "$stale_after" ]; then
+        DGS_TELEMETRY_STALE=1
+    elif [ "$DGS_LAST_SAMPLE_AT" -ge 0 ] &&
+        [ $((now - DGS_LAST_SAMPLE_AT)) -gt "$stale_after" ]; then
+        DGS_TELEMETRY_STALE=1
+    fi
+    if [ -z "$DGS_PROBE_PID" ] && [ "$now" -ge "$DGS_NEXT_SAMPLE_AT" ]; then
+        dgs_start_probe
+    fi
+}
+
+dgs_start_monitoring() {
+    DGS_SAMPLE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dgs-monitor.XXXXXX" 2>/dev/null)" || {
+        DGS_STATUS="${DGS_STRINGS[monitor_temp_error]:-Telemetry unavailable}"
+        return 1
+    }
+    DGS_PROBE_PID=""
+    DGS_LAST_SAMPLE_AT=-1
+    DGS_NEXT_SAMPLE_AT=0
+    DGS_CPU_PREV_TOTAL=""
+    DGS_CPU_PREV_IDLE=""
+    DGS_SESSION="${XDG_SESSION_TYPE:-TTY}"
+    [ -n "${SSH_CONNECTION:-}" ] && DGS_SESSION=SSH
+    dgs_refresh_telemetry
+}
+
+dgs_stop_monitoring() {
+    if [ -n "$DGS_PROBE_PID" ]; then
+        wait "$DGS_PROBE_PID" 2>/dev/null || true
+        DGS_PROBE_PID=""
+    fi
+    if [ -n "$DGS_SAMPLE_DIR" ] && [ -d "$DGS_SAMPLE_DIR" ]; then
+        rm -f -- "$DGS_SAMPLE_DIR/result" "$DGS_SAMPLE_DIR/result.tmp"
+        rmdir -- "$DGS_SAMPLE_DIR" 2>/dev/null || true
+    fi
+    DGS_SAMPLE_DIR=""
+}
+
 dgs_suspend() {
     printf '\033[0m\033[?25h'
     stty echo icanon 2>/dev/null || true
@@ -17168,6 +17330,7 @@ dgs_resume() {
 dgs_signal_exit() {
     local exit_code="${1:-143}"
     trap - EXIT INT TERM WINCH
+    dgs_stop_monitoring
     printf '\033[0m\033[?25h'
     exit_tui_screen
     if [ -n "$DGS_SAVED_STTY" ]; then
@@ -17221,20 +17384,72 @@ dgs_main_key() {
 
 dgs_settings_key() {
     case "$DGS_KEY" in
-        up) DGS_SELECTED=$(( (DGS_SELECTED + 2) % 3 )) ;;
-        down) DGS_SELECTED=$(( (DGS_SELECTED + 1) % 3 )) ;;
+        up) DGS_SELECTED=$(( (DGS_SELECTED + 9) % 10 )) ;;
+        down) DGS_SELECTED=$(( (DGS_SELECTED + 1) % 10 )) ;;
         escape) DGS_VIEW=main; DGS_SELECTED=0 ;;
         enter|left|right)
             case "$DGS_SELECTED" in
                 0) dgs_cycle_language ;;
                 1)
-                    if [ "$DGS_REDUCED_MOTION" -eq 1 ]; then DGS_REDUCED_MOTION=0
-                    else DGS_REDUCED_MOTION=1
-                    fi
-                    dgs_save_config || true
+                    case "$DGS_SAMPLE_INTERVAL:$DGS_KEY" in
+                        1:right|1:enter) DGS_SAMPLE_INTERVAL=2 ;;
+                        1:left) DGS_SAMPLE_INTERVAL=10 ;;
+                        2:right|2:enter) DGS_SAMPLE_INTERVAL=5 ;;
+                        2:left) DGS_SAMPLE_INTERVAL=1 ;;
+                        5:right|5:enter) DGS_SAMPLE_INTERVAL=10 ;;
+                        5:left) DGS_SAMPLE_INTERVAL=2 ;;
+                        10:left) DGS_SAMPLE_INTERVAL=5 ;;
+                        10:right|10:enter) DGS_SAMPLE_INTERVAL=1 ;;
+                        *) DGS_SAMPLE_INTERVAL=2 ;;
+                    esac
+                    DGS_NEXT_SAMPLE_AT=0
                     ;;
-                2) DGS_VIEW=main; DGS_SELECTED=0 ;;
+                2)
+                    if [ "$DGS_KEY" = left ]; then DGS_WARN_CPU=$((DGS_WARN_CPU - 5))
+                    else DGS_WARN_CPU=$((DGS_WARN_CPU + 5))
+                    fi
+                    [ "$DGS_WARN_CPU" -ge 5 ] || DGS_WARN_CPU=5
+                    [ "$DGS_WARN_CPU" -le 100 ] || DGS_WARN_CPU=100
+                    ;;
+                3)
+                    if [ "$DGS_KEY" = left ]; then DGS_WARN_MEMORY=$((DGS_WARN_MEMORY - 5))
+                    else DGS_WARN_MEMORY=$((DGS_WARN_MEMORY + 5))
+                    fi
+                    [ "$DGS_WARN_MEMORY" -ge 5 ] || DGS_WARN_MEMORY=5
+                    [ "$DGS_WARN_MEMORY" -le 100 ] || DGS_WARN_MEMORY=100
+                    ;;
+                4)
+                    if [ "$DGS_KEY" = left ]; then DGS_WARN_GPU=$((DGS_WARN_GPU - 5))
+                    else DGS_WARN_GPU=$((DGS_WARN_GPU + 5))
+                    fi
+                    [ "$DGS_WARN_GPU" -ge 5 ] || DGS_WARN_GPU=5
+                    [ "$DGS_WARN_GPU" -le 100 ] || DGS_WARN_GPU=100
+                    ;;
+                5)
+                    if [ "$DGS_KEY" = left ]; then DGS_WARN_VRAM=$((DGS_WARN_VRAM - 5))
+                    else DGS_WARN_VRAM=$((DGS_WARN_VRAM + 5))
+                    fi
+                    [ "$DGS_WARN_VRAM" -ge 5 ] || DGS_WARN_VRAM=5
+                    [ "$DGS_WARN_VRAM" -le 100 ] || DGS_WARN_VRAM=100
+                    ;;
+                6)
+                    if [ "$DGS_KEY" = left ]; then DGS_WARN_CPU_TEMP=$((DGS_WARN_CPU_TEMP - 5))
+                    else DGS_WARN_CPU_TEMP=$((DGS_WARN_CPU_TEMP + 5))
+                    fi
+                    [ "$DGS_WARN_CPU_TEMP" -ge 40 ] || DGS_WARN_CPU_TEMP=40
+                    [ "$DGS_WARN_CPU_TEMP" -le 120 ] || DGS_WARN_CPU_TEMP=120
+                    ;;
+                7)
+                    if [ "$DGS_KEY" = left ]; then DGS_WARN_GPU_TEMP=$((DGS_WARN_GPU_TEMP - 5))
+                    else DGS_WARN_GPU_TEMP=$((DGS_WARN_GPU_TEMP + 5))
+                    fi
+                    [ "$DGS_WARN_GPU_TEMP" -ge 40 ] || DGS_WARN_GPU_TEMP=40
+                    [ "$DGS_WARN_GPU_TEMP" -le 120 ] || DGS_WARN_GPU_TEMP=120
+                    ;;
+                8) DGS_REDUCED_MOTION=$((1 - DGS_REDUCED_MOTION)) ;;
+                9) DGS_VIEW=main; DGS_SELECTED=0; return 0 ;;
             esac
+            dgs_save_config || true
             ;;
     esac
     return 0
@@ -17259,14 +17474,9 @@ dgs_menu() {
     dgs_load_config
     dgs_load_locale
     dgs_load_theme
-    dgs_load_visual_assets
-    if [ -t 1 ] && [ "${TERM:-dumb}" != "dumb" ] && [ -z "${NO_COLOR:-}" ]; then
-        DGS_COLOR=1
-    fi
     DGS_VIEW=main
     DGS_SELECTED=0
     DGS_STATUS=""
-    DGS_FRAME=0
     DGS_PENDING_EXIT=0
     DGS_RESIZED=1
     DGS_RENDERED_VIEW=""
@@ -17282,9 +17492,11 @@ dgs_menu() {
     fi
     dgs_install_signal_traps
     printf '\033[?25l'
+    dgs_start_monitoring || true
 
     local menu_rc=0
     while true; do
+        dgs_refresh_telemetry
         dgs_render
         dgs_read_key || true
         if [ "$DGS_PENDING_EXIT" -ne 0 ]; then
@@ -17300,17 +17512,17 @@ dgs_menu() {
                 monitor) dgs_monitor_key ;;
             esac
         fi
-        if [ "$DGS_REDUCED_MOTION" -eq 0 ]; then DGS_FRAME=$((DGS_FRAME + 1)); fi
     done
     trap - INT TERM WINCH
+    dgs_stop_monitoring
     printf '\033[0m\033[?25h'
     exit_tui_screen
     DGS_SAVED_STTY=""
     return "$menu_rc"
 }
 
-# --- [MODULE] src/tui/76_dgs_render.sh ---
-# DGS frame composition and incremental terminal renderer.
+# --- [MODULE] src/tui/76_dgs_terminal_ui.sh ---
+# Minimal DGS terminal renderer with responsive layouts and dirty-row updates.
 dgs_frame_init() {
     local row
     DGS_FRAME_LINES=()
@@ -17323,90 +17535,34 @@ dgs_frame_init() {
 
 dgs_frame_put() {
     local row="$1" column="$2" color="$3" text="$4"
-    local target current available padding="" segment="" text_width
+    local current available padding="" segment="" text_width
     [[ "$row" =~ ^[0-9]+$ && "$column" =~ ^[0-9]+$ ]] || return 0
     [ "$row" -lt "$DGS_LINES" ] && [ "$column" -lt "$DGS_COLUMNS" ] || return 0
-    target="$column"
     current="${DGS_FRAME_WIDTHS[$row]:-0}"
-    [ "$target" -ge "$current" ] || return 0
-    available=$((DGS_COLUMNS - target - 1))
+    [ "$column" -ge "$current" ] || return 0
+    available=$((DGS_COLUMNS - column - 1))
     [ "$available" -gt 0 ] || return 0
     text_width="${#text}"
     if [ "$text_width" -gt "$available" ]; then
         text="${text:0:available}"
         text_width="$available"
     fi
-    if [ "$target" -gt "$current" ]; then
-        printf -v padding '%*s' "$((target - current))" ''
+    if [ "$column" -gt "$current" ]; then
+        printf -v padding '%*s' "$((column - current))" ''
     fi
     if [ "$DGS_COLOR" -eq 1 ]; then
-        printf -v segment '\033[%sm%s\033[0m\033[%sm' \
-            "${DGS_THEME[$color]:-39}" "$text" "$DGS_BACKGROUND"
+        printf -v segment '\033[%sm%s\033[0m' "${DGS_THEME[$color]:-39}" "$text"
     else
         segment="$text"
     fi
     DGS_FRAME_LINES[$row]+="$padding$segment"
-    DGS_FRAME_WIDTHS[$row]=$((target + text_width))
-}
-
-dgs_frame_center() {
-    local row="$1" color="$2" text="$3" column
-    column=$(( (DGS_COLUMNS - ${#text}) / 2 ))
-    [ "$column" -lt 0 ] && column=0
-    dgs_frame_put "$row" "$column" "$color" "$text"
-}
-
-dgs_draw_stars() {
-    local top="$1" first_key second_key second_row
-    first_key="stars_$(( (DGS_FRAME / 3) % 3 + 1 ))"
-    second_key="stars_$(( (DGS_FRAME / 3 + 1) % 3 + 1 ))"
-    second_row=$((top + ${#DGS_LOGO[@]} + 2))
-    if [ "$top" -gt 0 ]; then
-        dgs_frame_center 0 stars "${DGS_THEME[$first_key]:-*     .       +      .}"
-    fi
-    if [ "$DGS_LINES" -ge 20 ]; then
-        dgs_frame_center "$second_row" stars "${DGS_THEME[$second_key]:-.       +     .       *}"
-    fi
-}
-
-dgs_draw_logo() {
-    local top="$1" i divider_width divider logo_color=logo
-    if [ "$DGS_REDUCED_MOTION" -eq 0 ] && [ $(((DGS_FRAME / 4) % 2)) -eq 1 ]; then
-        logo_color=logo_glow
-    fi
-    for i in "${!DGS_LOGO[@]}"; do
-        dgs_frame_center "$((top + i))" "$logo_color" "${DGS_LOGO[$i]}"
-    done
-    dgs_frame_center "$((top + ${#DGS_LOGO[@]}))" tagline 'GAME STATION'
-    divider_width=$((DGS_PANEL_WIDTH - 2))
-    [ "$divider_width" -gt 0 ] || return 0
-    printf -v divider '%*s' "$divider_width" ''
-    divider="+${divider// /-}+"
-    dgs_frame_center "$((top + ${#DGS_LOGO[@]} + 1))" border "$divider"
-}
-
-dgs_draw_sprite() {
-    local pose="$1" top="$2" column="$3" movement="$4" i line color
-    local -a sprite=()
-    case "$pose" in
-        blink) sprite=("${DGS_SPRITE_BLINK[@]}") ;;
-        fly) sprite=("${DGS_SPRITE_FLY[@]}") ;;
-        *) sprite=("${DGS_SPRITE_IDLE[@]}") ;;
-    esac
-    column=$((column + movement))
-    [ "$column" -lt 0 ] && column=0
-    for i in "${!sprite[@]}"; do
-        line="${sprite[$i]}"
-        color=sprite
-        [ "$i" -eq 2 ] && color=sprite_accent
-        dgs_frame_put "$((top + i))" "$column" "$color" "$line"
-    done
+    DGS_FRAME_WIDTHS[$row]=$((column + text_width))
 }
 
 dgs_draw_menu_items() {
     local top="$1" column="$2" i cursor item color
     local -a labels=("${DGS_STRINGS[menu_collection]:-GAME COLLECTION}"
-        "${DGS_STRINGS[menu_games]:-DAIRN GAMES}"
+        "${DGS_STRINGS[menu_dashboard]:-GAMECTL DASHBOARD}"
         "${DGS_STRINGS[menu_monitor]:-SYSTEM MONITOR}"
         "${DGS_STRINGS[menu_settings]:-SETTINGS}"
         "${DGS_STRINGS[menu_exit]:-EXIT}")
@@ -17415,9 +17571,6 @@ dgs_draw_menu_items() {
         color=menu
         if [ "$i" -eq "$DGS_SELECTED" ]; then
             cursor='>'
-            if [ "$DGS_REDUCED_MOTION" -eq 0 ] && [ $((DGS_FRAME % 2)) -eq 1 ]; then
-                cursor='>>'
-            fi
             color=selected
         fi
         printf -v item ' %-2s %02d. %s' "$cursor" "$((i + 1))" "${labels[$i]}"
@@ -17426,173 +17579,188 @@ dgs_draw_menu_items() {
 }
 
 dgs_draw_settings() {
-    local top="$1" column="$2" motion i text color language_key
-    local settings_title="${DGS_STRINGS[settings_title]:-SETTINGS}"
-    local language_label="${DGS_STRINGS[settings_language]:-Language}"
-    local motion_label="${DGS_STRINGS[settings_motion]:-Reduced motion}"
-    local back_label="${DGS_STRINGS[settings_back]:-Return to menu}"
-    local hint="${DGS_STRINGS[settings_hint]:-ENTER OR LEFT/RIGHT: CHANGE    ESC: RETURN}"
+    local top="$1" column="$2" i text color language_key motion
+    local -a labels=(settings_language settings_interval settings_cpu_warn settings_memory_warn
+        settings_gpu_warn settings_vram_warn settings_cpu_temp_warn settings_gpu_temp_warn settings_motion settings_back)
     language_key="language_$DGS_LOCALE"
-    if [ "$DGS_REDUCED_MOTION" -eq 1 ]; then
-        motion="${DGS_STRINGS[value_on]:-ON}"
-    else
-        motion="${DGS_STRINGS[value_off]:-OFF}"
-    fi
-    dgs_frame_put "$top" "$column" title "$settings_title"
-    for i in 0 1 2; do
+    for i in "${!labels[@]}"; do
         color=menu
         [ "$i" -eq "$DGS_SELECTED" ] && color=selected
         case "$i" in
-            0) text="$language_label: ${DGS_STRINGS[$language_key]:-English}" ;;
-            1) text="$motion_label: $motion" ;;
-            2) text="$back_label" ;;
+            0) text="${DGS_STRINGS[${labels[$i]}]:-Language}: ${DGS_STRINGS[$language_key]:-English}" ;;
+            1) text="${DGS_STRINGS[${labels[$i]}]:-Refresh interval}: ${DGS_SAMPLE_INTERVAL}s" ;;
+            2) text="${DGS_STRINGS[${labels[$i]}]:-CPU warning}: ${DGS_WARN_CPU}%" ;;
+            3) text="${DGS_STRINGS[${labels[$i]}]:-Memory warning}: ${DGS_WARN_MEMORY}%" ;;
+            4) text="${DGS_STRINGS[${labels[$i]}]:-GPU warning}: ${DGS_WARN_GPU}%" ;;
+            5) text="${DGS_STRINGS[${labels[$i]}]:-VRAM warning}: ${DGS_WARN_VRAM}%" ;;
+            6) text="${DGS_STRINGS[${labels[$i]}]:-CPU temperature warning}: ${DGS_WARN_CPU_TEMP} C" ;;
+            7) text="${DGS_STRINGS[${labels[$i]}]:-GPU temperature warning}: ${DGS_WARN_GPU_TEMP} C" ;;
+            8)
+                motion="${DGS_STRINGS[value_off]:-OFF}"
+                [ "$DGS_REDUCED_MOTION" -eq 1 ] && motion="${DGS_STRINGS[value_on]:-ON}"
+                text="${DGS_STRINGS[${labels[$i]}]:-Reduced motion}: $motion"
+                ;;
+            9) text="${DGS_STRINGS[${labels[$i]}]:-Return to menu}" ;;
         esac
         [ "$i" -eq "$DGS_SELECTED" ] && text="> $text"
-        dgs_frame_put "$((top + i + 2))" "$column" "$color" "$text"
+        dgs_frame_put "$((top + i))" "$column" "$color" "$text"
     done
-    dgs_frame_put "$((top + 5))" "$column" hint "$hint"
+}
+
+dgs_metric_color() {
+    local value="${1:-N/A}" threshold="${2:-0}"
+    if dgs_telemetry_number "$value" && [ "$value" -ge "$threshold" ]; then
+        printf 'warning'
+    else
+        printf 'good'
+    fi
+}
+
+dgs_metric_status() {
+    local value="${1:-N/A}" threshold="${2:-0}"
+    if ! dgs_telemetry_number "$value"; then
+        printf 'N/A'
+    elif [ "$value" -ge "$threshold" ]; then
+        printf 'WARN'
+    else
+        printf 'OK'
+    fi
+}
+
+dgs_progress_bar() {
+    local value="${1:-N/A}" width="${2:-10}" filled i
+    if ! dgs_telemetry_number "$value" || [ "$value" -gt 100 ]; then
+        printf '[----------] N/A '
+        return 0
+    fi
+    filled=$((value * width / 100))
+    printf '['
+    for ((i = 0; i < width; i++)); do
+        if [ "$i" -lt "$filled" ]; then printf '#'; else printf '-'; fi
+    done
+    printf '] %3d%%' "$value"
+}
+
+dgs_ratio_percent() {
+    local used="${1:-N/A}" total="${2:-N/A}"
+    if dgs_telemetry_number "$used" && dgs_telemetry_number "$total" &&
+        [ "$total" -gt 0 ] && [ "$used" -le "$total" ]; then
+        printf '%s' "$((used * 100 / total))"
+    else
+        printf 'N/A'
+    fi
 }
 
 dgs_draw_monitor() {
-    local top="$1" column="$2"
-    dgs_frame_put "$top" "$column" title "${DGS_STRINGS[monitor_title]:-SYSTEM MONITOR}"
-    dgs_frame_put "$((top + 2))" "$column" monitor "${DGS_STRINGS[monitor_cpu]:-CPU: N/A}"
-    dgs_frame_put "$((top + 3))" "$column" monitor "${DGS_STRINGS[monitor_memory]:-MEMORY: N/A}"
-    dgs_frame_put "$((top + 4))" "$column" monitor "${DGS_STRINGS[monitor_gpu]:-GPU: N/A}"
-    dgs_frame_put "$((top + 6))" "$column" hint \
-        "${DGS_STRINGS[monitor_deferred]:-Live hardware monitoring is planned for Phase 3.}"
-    dgs_frame_put "$((top + 7))" "$column" hint \
-        "${DGS_STRINGS[press_return]:-ENTER OR ESC: RETURN}"
-}
-
-dgs_draw_steppe() {
-    local top="$1" i
-    for i in 0 1 2; do
-        [ "$i" -lt "${#DGS_STEPPE[@]}" ] || continue
-        dgs_frame_center "$((top + i))" steppe "${DGS_STEPPE[$i]}"
-    done
-}
-
-dgs_draw_monitor_panel() {
-    local top="$1" width="$DGS_PANEL_WIDTH" column left right bottom_dashes border bottom_border values title
-    column=$(( (DGS_COLUMNS - width) / 2 ))
-    title="${DGS_STRINGS[monitor_title]:-SYSTEM MONITOR}"
-    if [ "$width" -lt "$(( ${#title} + 4 ))" ]; then
-        dgs_frame_center "$top" title "$title"
-    else
-        printf -v left '%*s' "$(((width - ${#title} - 4) / 2))" ''
-        printf -v right '%*s' "$((width - ${#title} - 4 - ${#left}))" ''
-        border="+${left// /-} ${title} ${right// /-}+"
-        dgs_frame_put "$top" "$column" border "$border"
+    local top="$1" column="$2" row="$1" i color max_row gpu_temp
+    local cpu_percent="$DGS_CPU_PERCENT" memory_percent="$DGS_MEM_PERCENT"
+    max_row=$((DGS_LINES - 3))
+    dgs_frame_put "$row" "$column" title "${DGS_STRINGS[label_cpu]:-CPU}: ${DGS_CPU_NAME:-N/A}"
+    row=$((row + 1))
+    color="$(dgs_metric_color "$cpu_percent" "$DGS_WARN_CPU")"
+    dgs_frame_put "$row" "$column" "$color" \
+        "${DGS_STRINGS[label_load]:-Load}: $(dgs_progress_bar "$cpu_percent") [$(dgs_metric_status "$cpu_percent" "$DGS_WARN_CPU")]"
+    row=$((row + 1))
+    color=good
+    if dgs_telemetry_number "${DGS_CPU_TEMP%% *}" &&
+        [ "${DGS_CPU_TEMP%% *}" -ge "$DGS_WARN_CPU_TEMP" ]; then
+        color=warning
     fi
-    printf -v bottom_dashes '%*s' "$((width - 2))" ''
-    bottom_border="+${bottom_dashes// /-}+"
-    values="${DGS_STRINGS[monitor_cpu]:-CPU: N/A} | ${DGS_STRINGS[monitor_memory]:-MEMORY: N/A} | ${DGS_STRINGS[monitor_gpu]:-GPU: N/A}"
-    if [ "${#values}" -gt "$width" ]; then values='CPU: N/A | RAM: N/A | GPU: N/A'; fi
-    if [ "${#values}" -gt "$width" ]; then values='CPU/RAM/GPU: N/A'; fi
-    dgs_frame_center "$((top + 1))" monitor "$values"
-    dgs_frame_put "$((top + 2))" "$column" border "$bottom_border"
+    dgs_frame_put "$row" "$column" "$color" \
+        "${DGS_STRINGS[label_cpu_temp]:-CPU temperature}: ${DGS_CPU_TEMP:-N/A} [$(dgs_metric_status "${DGS_CPU_TEMP%% *}" "$DGS_WARN_CPU_TEMP")]"
+    row=$((row + 1))
+    color="$(dgs_metric_color "$memory_percent" "$DGS_WARN_MEMORY")"
+    dgs_frame_put "$row" "$column" "$color" \
+        "${DGS_STRINGS[label_memory]:-Memory}: $(dgs_progress_bar "$memory_percent") ${DGS_MEM_USED:-N/A}/${DGS_MEM_TOTAL:-N/A} MiB [$(dgs_metric_status "$memory_percent" "$DGS_WARN_MEMORY")]"
+    if [ "$DGS_GPU_COUNT" -eq 0 ] && [ "$row" -lt "$max_row" ]; then
+        row=$((row + 1))
+        dgs_frame_put "$row" "$column" monitor "${DGS_STRINGS[label_gpu]:-GPU}: N/A"
+    fi
+
+    for ((i = 1; i <= DGS_GPU_COUNT && row < max_row; i++)); do
+        row=$((row + 1))
+        color="$(dgs_metric_color "${DGS_GPU_UTILS[$i]:-N/A}" "$DGS_WARN_GPU")"
+        dgs_frame_put "$row" "$column" title "${DGS_STRINGS[label_gpu]:-GPU} $i: ${DGS_GPU_NAMES[$i]:-N/A}"
+        if [ "$((row + 3))" -le "$max_row" ]; then
+            row=$((row + 1))
+            dgs_frame_put "$row" "$column" "$color" \
+                "${DGS_STRINGS[label_gpu_usage]:-Usage}: $(dgs_progress_bar "${DGS_GPU_UTILS[$i]:-N/A}") [$(dgs_metric_status "${DGS_GPU_UTILS[$i]:-N/A}" "$DGS_WARN_GPU")]"
+            row=$((row + 1))
+            local vram_percent
+            vram_percent="$(dgs_ratio_percent "${DGS_GPU_USED[$i]:-N/A}" "${DGS_GPU_TOTAL[$i]:-N/A}")"
+            color="$(dgs_metric_color "$vram_percent" "$DGS_WARN_VRAM")"
+            dgs_frame_put "$row" "$column" "$color" \
+                "${DGS_STRINGS[label_vram]:-VRAM}: $(dgs_progress_bar "$vram_percent") ${DGS_GPU_USED[$i]:-N/A}/${DGS_GPU_TOTAL[$i]:-N/A} MiB [$(dgs_metric_status "$vram_percent" "$DGS_WARN_VRAM")]"
+            row=$((row + 1))
+            gpu_temp="${DGS_GPU_TEMPS[$i]:-N/A}"
+            color=good
+            if dgs_telemetry_number "$gpu_temp" && [ "$gpu_temp" -ge "$DGS_WARN_GPU_TEMP" ]; then
+                color=warning
+            fi
+            dgs_frame_put "$row" "$column" "$color" \
+                "${DGS_STRINGS[label_gpu_temp]:-GPU temperature}: $gpu_temp C [$(dgs_metric_status "$gpu_temp" "$DGS_WARN_GPU_TEMP")]"
+        fi
+    done
+    row=$((row + 1))
+    if [ "$row" -le "$max_row" ]; then
+        dgs_frame_put "$row" "$column" monitor "${DGS_STRINGS[label_intel_gpu]:-Intel GPU usage}: $DGS_INTEL_GPU"
+        row=$((row + 1))
+    fi
+    if [ "$row" -le "$max_row" ]; then
+        dgs_frame_put "$row" "$column" monitor "${DGS_STRINGS[label_session]:-Session}: $DGS_SESSION"
+        row=$((row + 1))
+    fi
+    if [ "$row" -le "$max_row" ]; then
+        dgs_frame_put "$row" "$column" hint "${DGS_STRINGS[label_sample]:-Sampling}: ${DGS_SAMPLE_INTERVAL}s"
+    fi
 }
 
 dgs_render_content() {
-    local logo_top=0 main_top menu_column sprite_column scene_width scene_left DGS_PANEL_WIDTH
-    local pose=idle movement=0 flight_frame=$((DGS_FRAME % 97)) monitor_line
+    local i footer_row cpu_summary memory_summary
     dgs_frame_init
-    DGS_PANEL_WIDTH=$((DGS_COLUMNS - 4))
-    [ "$DGS_PANEL_WIDTH" -gt 68 ] && DGS_PANEL_WIDTH=68
-
-    if [ "$DGS_LINES" -lt 14 ] || [ "$DGS_COLUMNS" -lt 30 ]; then
-        dgs_frame_center 0 logo 'DAIRN'
-        dgs_frame_center 1 tagline 'GAME STATION'
-        case "$DGS_VIEW" in
-            settings) dgs_draw_settings 2 0 ;;
-            monitor) dgs_draw_monitor 2 0 ;;
-            *) dgs_draw_menu_items 2 0 ;;
-        esac
-        if [ "$DGS_LINES" -gt 8 ]; then
-            dgs_frame_center "$((DGS_LINES - 1))" monitor \
-                "${DGS_STRINGS[monitor_title]:-SYSTEM MONITOR}"
+    footer_row=$((DGS_LINES - 1))
+    if [ "$DGS_VIEW" = main ]; then
+        dgs_frame_put 0 2 title 'DAIRN GAME STATION'
+        if [ "$DGS_COLUMNS" -ge 80 ] && [ "$DGS_LINES" -ge 20 ]; then
+            dgs_frame_put 2 2 border "${DGS_STRINGS[menu_title]:-MENU}"
+            dgs_draw_menu_items 3 2
+            dgs_frame_put 2 34 title "${DGS_STRINGS[monitor_title]:-SYSTEM MONITOR}"
+            dgs_draw_monitor 3 34
+        else
+            cpu_summary="${DGS_STRINGS[label_cpu_short]:-CPU}: ${DGS_CPU_PERCENT}%"
+            memory_summary="${DGS_STRINGS[label_memory_short]:-RAM}: ${DGS_MEM_PERCENT}%"
+            dgs_frame_put 1 2 monitor "$cpu_summary | $memory_summary"
+            dgs_frame_put 2 2 border "${DGS_STRINGS[menu_title]:-MENU}"
+            dgs_draw_menu_items 3 2
+            dgs_frame_put 9 2 title "${DGS_STRINGS[monitor_title]:-SYSTEM MONITOR}"
+            dgs_frame_put 10 2 monitor "${DGS_STRINGS[label_cpu_temp]:-CPU temperature}: $DGS_CPU_TEMP"
+            if [ "$DGS_GPU_COUNT" -gt 0 ]; then
+                dgs_frame_put 11 2 monitor \
+                    "${DGS_STRINGS[label_gpu]:-GPU}: ${DGS_GPU_NAMES[1]:-N/A} ${DGS_GPU_UTILS[1]:-N/A}%"
+            else
+                dgs_frame_put 11 2 monitor "${DGS_STRINGS[label_gpu]:-GPU}: N/A"
+            fi
         fi
-        return
-    fi
-
-    [ "$DGS_LINES" -ge 28 ] && logo_top=1
-    dgs_draw_logo "$logo_top"
-    dgs_draw_stars "$logo_top"
-    main_top=$((logo_top + ${#DGS_LOGO[@]} + 3))
-    [ "$DGS_LINES" -lt 20 ] && main_top=$((logo_top + ${#DGS_LOGO[@]} + 2))
-    if [ "$DGS_LINES" -ge 28 ] && [ "$DGS_VIEW" = main ]; then
-        main_top=$((main_top + (DGS_LINES - 24) / 3))
-    fi
-    scene_width="$DGS_PANEL_WIDTH"
-    scene_left=$(( (DGS_COLUMNS - scene_width) / 2 ))
-    if [ "$scene_width" -lt 50 ]; then
-        menu_column=$((scene_left + scene_width - 24))
+        if [ "$DGS_TELEMETRY_STALE" -eq 1 ]; then
+            dgs_frame_put "$footer_row" 2 warning "${DGS_STRINGS[status_stale]:-STALE DATA}"
+        else
+            dgs_frame_put "$footer_row" 2 hint "${DGS_STRINGS[controls]:-ARROWS: MOVE    ENTER: SELECT    ESC: EXIT}"
+        fi
+    elif [ "$DGS_VIEW" = monitor ]; then
+        dgs_frame_put 0 2 title "${DGS_STRINGS[monitor_title]:-SYSTEM MONITOR}"
+        dgs_draw_monitor 2 2
+        if [ "$DGS_TELEMETRY_STALE" -eq 1 ]; then
+            dgs_frame_put "$((DGS_LINES - 2))" 2 warning "${DGS_STRINGS[status_stale]:-STALE DATA}"
+        fi
+        dgs_frame_put "$footer_row" 2 hint "${DGS_STRINGS[press_return]:-ENTER OR ESC: RETURN}"
     else
-        menu_column=$((scene_left + scene_width / 2 - 5))
+        dgs_frame_put 0 2 title "${DGS_STRINGS[settings_title]:-SETTINGS}"
+        dgs_draw_settings 2 2
+        dgs_frame_put "$footer_row" 2 hint "${DGS_STRINGS[settings_hint]:-ARROWS: CHANGE    ESC: RETURN}"
     fi
-    [ "$menu_column" -lt 0 ] && menu_column=0
-    sprite_column=$((scene_left + 1))
-    [ "$scene_width" -ge 60 ] && sprite_column=$((scene_left + 5))
-
-    if [ "$DGS_VIEW" != main ]; then
-        case "$DGS_VIEW" in
-            settings) dgs_draw_settings "$main_top" "$scene_left" ;;
-            monitor) dgs_draw_monitor "$main_top" "$scene_left" ;;
-        esac
-        if [ -n "$DGS_STATUS" ]; then
-            dgs_frame_put "$((main_top + 8))" "$scene_left" status "$DGS_STATUS"
-        fi
-        return 0
-    fi
-
-    if [ "$DGS_REDUCED_MOTION" -eq 0 ]; then
-        if [ "$flight_frame" -ge 86 ]; then
-            pose=fly
-            movement=$(( (flight_frame - 86) / 3 - 1 ))
-        elif [ $((DGS_FRAME % 23)) -eq 22 ]; then
-            pose=blink
-        fi
-    fi
-    [ "$scene_width" -ge 60 ] || movement=0
-    if [ "$DGS_COLUMNS" -lt 50 ]; then
-        menu_column="$scene_left"
-        case "$DGS_VIEW" in
-            settings) dgs_draw_settings "$main_top" 0 ;;
-            monitor) dgs_draw_monitor "$main_top" 0 ;;
-            *) dgs_draw_menu_items "$main_top" "$menu_column" ;;
-        esac
-    else
-        dgs_draw_sprite "$pose" "$main_top" "$sprite_column" "$movement"
-        case "$DGS_VIEW" in
-            main)
-                dgs_draw_menu_items "$main_top" "$menu_column"
-                if [ "$DGS_LINES" -ge 20 ]; then
-                    dgs_frame_put "$((main_top + 5))" "$sprite_column" sprite_accent \
-                        "${DGS_STRINGS[owl_caption]:-UKI THE OWL}"
-                    dgs_frame_put "$((main_top + 6))" "$sprite_column" hint \
-                        "${DGS_STRINGS[owl_status]:-READY TO PLAY!}"
-                fi
-                ;;
-            settings) dgs_draw_settings "$main_top" "$menu_column" ;;
-            monitor) dgs_draw_monitor "$main_top" "$menu_column" ;;
-        esac
-    fi
-    if [ -n "$DGS_STATUS" ] && [ "$((main_top + 6))" -lt "$((DGS_LINES - 5))" ]; then
-        dgs_frame_put "$((main_top + 6))" "$menu_column" status "$DGS_STATUS"
-    fi
-    if [ "$DGS_LINES" -ge 24 ]; then
-        dgs_draw_steppe "$((DGS_LINES - 8))"
-    fi
-    if [ "$DGS_LINES" -ge 20 ]; then
-        dgs_draw_monitor_panel "$((DGS_LINES - 5))"
-    elif [ "$DGS_LINES" -ge 16 ]; then
-        monitor_line="[${DGS_STRINGS[monitor_title]:-SYSTEM MONITOR} | ${DGS_STRINGS[monitor_cpu]:-CPU: N/A}]"
-        dgs_frame_center "$((DGS_LINES - 2))" monitor "$monitor_line"
-    fi
-    if [ "$DGS_LINES" -ge 16 ]; then
-        dgs_frame_center "$((DGS_LINES - 1))" hint \
-            "${DGS_STRINGS[controls]:-ARROWS: MOVE    ENTER: SELECT    ESC: EXIT}"
+    if [ -n "$DGS_STATUS" ]; then
+        i=$((DGS_LINES - 2))
+        dgs_frame_put "$i" 2 status "$DGS_STATUS"
     fi
 }
 
@@ -17608,49 +17776,216 @@ dgs_render() {
         [ "$DGS_RENDERED_VIEW" != "$DGS_VIEW" ]; then
         force_redraw=1
     fi
-
     dgs_render_content
     current_frame=("${DGS_FRAME_LINES[@]}")
     row_count="${#current_frame[@]}"
     if [ "${#DGS_PREVIOUS_FRAME[@]}" -gt "$row_count" ]; then
         row_count="${#DGS_PREVIOUS_FRAME[@]}"
     fi
-
     if [ "$force_redraw" -eq 1 ]; then
         for ((i = 0; i < ${#current_frame[@]}; i++)); do
             [ "$i" -gt 0 ] && frame_output+=$'\n'
             frame_output+="${current_frame[$i]:- }"
         done
-        if [ "$DGS_COLOR" -eq 1 ]; then
-            printf '\033[0m\033[%sm\033[2J\033[H%s\033[39m\033[%sm\033[?25l' \
-                "$DGS_BACKGROUND" "$frame_output" "$DGS_BACKGROUND"
-        else
-            printf '\033[0m\033[2J\033[H%s\033[?25l' "$frame_output"
-        fi
+        printf '\033[0m\033[2J\033[H%s\033[0m\033[?25l' "$frame_output"
     else
         for ((i = 0; i < row_count; i++)); do
             if [ "$i" -ge "${#current_frame[@]}" ]; then
-                if [ "$DGS_COLOR" -eq 1 ]; then
-                    printf -v updates '%s\033[%d;1H\033[0m\033[%sm\033[K' \
-                        "$updates" "$((i + 1))" "$DGS_BACKGROUND"
-                else
-                    printf -v updates '%s\033[%d;1H\033[K' "$updates" "$((i + 1))"
-                fi
+                printf -v updates '%s\033[%d;1H\033[0m\033[K' "$updates" "$((i + 1))"
             elif [ "$i" -ge "${#DGS_PREVIOUS_FRAME[@]}" ] ||
                 [ "${current_frame[$i]}" != "${DGS_PREVIOUS_FRAME[$i]}" ]; then
-                if [ "$DGS_COLOR" -eq 1 ]; then
-                    printf -v updates '%s\033[%d;1H\033[0m\033[%sm%s\033[K' \
-                        "$updates" "$((i + 1))" "$DGS_BACKGROUND" "${current_frame[$i]:- }"
-                else
-                    printf -v updates '%s\033[%d;1H%s\033[K' \
-                        "$updates" "$((i + 1))" "${current_frame[$i]:- }"
-                fi
+                printf -v updates '%s\033[%d;1H\033[0m%s\033[K' \
+                    "$updates" "$((i + 1))" "${current_frame[$i]:- }"
             fi
         done
         [ -n "$updates" ] && printf '%s' "$updates"
     fi
     DGS_PREVIOUS_FRAME=("${current_frame[@]}")
     DGS_RENDERED_VIEW="$DGS_VIEW"
+}
+
+# --- [MODULE] src/tui/77_dgs_telemetry.sh ---
+# DGS read-only system telemetry helpers.
+dgs_telemetry_number() {
+    [[ "${1:-}" =~ ^[0-9]+$ ]]
+}
+
+dgs_telemetry_trim() {
+    local value="${1:-}"
+    value="${value#"${value%%[![:space:]]*}"}"
+    value="${value%"${value##*[![:space:]]}"}"
+    printf '%s' "$value"
+}
+
+dgs_telemetry_cpu() {
+    local previous_total="${1:-}" previous_idle="${2:-}"
+    local cpu user nice system idle iowait irq softirq steal rest total idle_total delta_total delta_idle percent value
+    cpu="${DGS_PROC_STAT:-/proc/stat}"
+    [ -r "$cpu" ] || { printf 'N/A\tN/A\tN/A'; return; }
+    read -r cpu user nice system idle iowait irq softirq steal rest < "$cpu" || {
+        printf 'N/A\tN/A\tN/A'
+        return
+    }
+    for value in "$user" "$nice" "$system" "$idle" "${iowait:-0}" "${irq:-0}" "${softirq:-0}" "${steal:-0}"; do
+        dgs_telemetry_number "$value" || { printf 'N/A\tN/A\tN/A'; return; }
+    done
+    total=$((user + nice + system + idle + iowait + irq + softirq + steal))
+    idle_total=$((idle + iowait))
+    percent=N/A
+    if dgs_telemetry_number "$previous_total" && dgs_telemetry_number "$previous_idle" &&
+        [ "$total" -gt "$previous_total" ]; then
+        delta_total=$((total - previous_total))
+        delta_idle=$((idle_total - previous_idle))
+        [ "$delta_idle" -ge 0 ] || delta_idle=0
+        percent=$(( (delta_total - delta_idle) * 100 / delta_total ))
+        [ "$percent" -ge 0 ] || percent=0
+        [ "$percent" -le 100 ] || percent=100
+    fi
+    printf '%s\t%s\t%s' "$percent" "$total" "$idle_total"
+}
+
+dgs_telemetry_memory() {
+    local file="${DGS_MEMINFO:-/proc/meminfo}" key value unit total= available= used percent
+    [ -r "$file" ] || { printf 'N/A\tN/A\tN/A'; return; }
+    while read -r key value unit _; do
+        case "$key" in
+            MemTotal:) dgs_telemetry_number "$value" && total="$value" ;;
+            MemAvailable:) dgs_telemetry_number "$value" && available="$value" ;;
+        esac
+    done < "$file"
+    if ! dgs_telemetry_number "$total" || ! dgs_telemetry_number "$available" ||
+        [ "$total" -le 0 ] || [ "$available" -gt "$total" ]; then
+        printf 'N/A\tN/A\tN/A'
+        return
+    fi
+    used=$((total - available))
+    percent=$((used * 100 / total))
+    printf '%s\t%s\t%s' "$((used / 1024))" "$((total / 1024))" "$percent"
+}
+
+dgs_telemetry_cpu_temperature() {
+    local root="${DGS_HWMON_ROOT:-/sys/class/hwmon}" directory name input label value best=-1 type zone
+    for directory in "$root"/hwmon*; do
+        [ -d "$directory" ] || continue
+        name=""
+        [ -r "$directory/name" ] && read -r name < "$directory/name"
+        name="${name,,}"
+        case "$name" in
+            coretemp|k10temp|cpu_thermal|cpu-thermal|zenpower) ;;
+            *) continue ;;
+        esac
+        for input in "$directory"/temp*_input; do
+            [ -r "$input" ] || continue
+            label="${input%_input}_label"
+            if [ -r "$label" ]; then
+                read -r label < "$label"
+                label="${label,,}"
+                case "$label" in *cpu*|*package*|*core*|tdie|tctl) ;; *) continue ;; esac
+            fi
+            read -r value < "$input"
+            dgs_telemetry_number "$value" && [ "$value" -ge 0 ] && [ "$value" -le 150000 ] || continue
+            [ "$value" -gt "$best" ] && best="$value"
+        done
+    done
+    if [ "$best" -lt 0 ]; then
+        local thermal_root="${DGS_THERMAL_ROOT:-/sys/class/thermal}"
+        for zone in "$thermal_root"/thermal_zone*; do
+            [ -r "$zone/type" ] && [ -r "$zone/temp" ] || continue
+            read -r type < "$zone/type"
+            type="${type,,}"
+            case "$type" in *cpu*|*package*|*processor*|x86_pkg_temp) ;; *) continue ;; esac
+            read -r value < "$zone/temp"
+            dgs_telemetry_number "$value" && [ "$value" -ge 0 ] && [ "$value" -le 150000 ] || continue
+            [ "$value" -gt "$best" ] && best="$value"
+        done
+    fi
+    if [ "$best" -lt 0 ]; then printf 'N/A'; else printf '%s C' "$((best / 1000))"; fi
+}
+
+dgs_telemetry_cpu_name() {
+    local file="${DGS_CPUINFO:-/proc/cpuinfo}" key value
+    if [ -r "$file" ]; then
+        while IFS=: read -r key value; do
+            key="$(dgs_telemetry_trim "$key")"
+            case "$key" in
+                'model name'|'Hardware'|'Processor')
+                    value="$(dgs_telemetry_trim "$value")"
+                    value="${value//$'\t'/ }"
+                    value="${value//=/ }"
+                    printf '%s' "${value:0:48}"
+                    return
+                    ;;
+            esac
+        done < "$file"
+    fi
+    uname -m 2>/dev/null || printf 'CPU'
+}
+
+dgs_telemetry_intel_gpu() {
+    local root="${DGS_DRM_ROOT:-/sys/class/drm}" card vendor busy
+    for card in "$root"/card[0-9]*; do
+        [ -r "$card/device/vendor" ] && [ -r "$card/device/gpu_busy_percent" ] || continue
+        read -r vendor < "$card/device/vendor"
+        [ "${vendor,,}" = 0x8086 ] || continue
+        read -r busy < "$card/device/gpu_busy_percent"
+        dgs_telemetry_number "$busy" && [ "$busy" -le 100 ] || continue
+        printf '%s%%' "$busy"
+        return
+    done
+    printf 'N/A'
+}
+
+dgs_telemetry_collect() {
+    local previous_total="${1:-}" previous_idle="${2:-}" cpu_values memory_values
+    local cpu_percent cpu_total cpu_idle mem_used mem_total mem_percent cpu_name cpu_temp intel_gpu
+    local gpu_output="" timeout_value=1s line name util used total temp extra
+    local index=0 value
+    local -a gpu_names=() gpu_utils=() gpu_used=() gpu_totals=() gpu_temps=()
+
+    cpu_values="$(dgs_telemetry_cpu "$previous_total" "$previous_idle")"
+    IFS=$'\t' read -r cpu_percent cpu_total cpu_idle <<< "$cpu_values"
+    memory_values="$(dgs_telemetry_memory)"
+    IFS=$'\t' read -r mem_used mem_total mem_percent <<< "$memory_values"
+    cpu_name="$(dgs_telemetry_cpu_name)"
+    cpu_temp="$(dgs_telemetry_cpu_temperature)"
+    intel_gpu="$(dgs_telemetry_intel_gpu)"
+
+    if command -v nvidia-smi >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
+        if gpu_output="$(timeout --signal=TERM --kill-after=0.2s "$timeout_value" \
+            nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu \
+            --format=csv,noheader,nounits 2>/dev/null)"; then
+            while IFS=',' read -r name util used total temp extra; do
+                name="$(dgs_telemetry_trim "$name")"
+                [ -n "$name" ] || continue
+                name="${name//$'\t'/ }"
+                name="${name//=/ }"
+                util="$(dgs_telemetry_trim "$util")"
+                used="$(dgs_telemetry_trim "$used")"
+                total="$(dgs_telemetry_trim "$total")"
+                temp="$(dgs_telemetry_trim "$temp")"
+                dgs_telemetry_number "$util" && [ "$util" -le 100 ] || util=N/A
+                dgs_telemetry_number "$used" || used=N/A
+                dgs_telemetry_number "$total" || total=N/A
+                dgs_telemetry_number "$temp" && [ "$temp" -le 150 ] || temp=N/A
+                index=$((index + 1))
+                gpu_names[$index]="${name:0:48}"
+                gpu_utils[$index]="$util"
+                gpu_used[$index]="$used"
+                gpu_totals[$index]="$total"
+                gpu_temps[$index]="$temp"
+            done <<< "$gpu_output"
+        fi
+    fi
+
+    printf 'CPU_PERCENT=%s\nCPU_TOTAL=%s\nCPU_IDLE=%s\nCPU_NAME=%s\nCPU_TEMP=%s\n' \
+        "$cpu_percent" "$cpu_total" "$cpu_idle" "$cpu_name" "$cpu_temp"
+    printf 'MEM_USED=%s\nMEM_TOTAL=%s\nMEM_PERCENT=%s\nGPU_COUNT=%s\nINTEL_GPU=%s\n' \
+        "$mem_used" "$mem_total" "$mem_percent" "$index" "$intel_gpu"
+    for ((value = 1; value <= index; value++)); do
+        printf 'GPU_%s_NAME=%s\nGPU_%s_UTIL=%s\nGPU_%s_VRAM_USED=%s\nGPU_%s_VRAM_TOTAL=%s\nGPU_%s_TEMP=%s\n' \
+            "$value" "${gpu_names[$value]}" "$value" "${gpu_utils[$value]}" \
+            "$value" "${gpu_used[$value]}" "$value" "${gpu_totals[$value]}" "$value" "${gpu_temps[$value]}"
+    done
 }
 
 # --- [MODULE] src/main.sh ---

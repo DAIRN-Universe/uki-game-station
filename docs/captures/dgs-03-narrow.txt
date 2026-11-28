@@ -1,0 +1,20 @@
+  DAIRN GAME STATION
+  CPU: 5% | RAM: 63%
+  MENU
+   >  01. GAME COLLECTION
+      02. GAMECTL DASHBOARD
+      03. SYSTEM MONITOR
+      04. SETTINGS
+      05. EXIT
+
+  SYSTEM MONITOR
+  CPU temperature: 46 C
+  GPU: N/A
+
+
+
+
+
+
+
+  ARROWS: MOVE    ENTER: SELECT    ESC: EXIT

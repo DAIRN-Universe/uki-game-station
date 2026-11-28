@@ -24,7 +24,7 @@ class DgsEntryPointTests(unittest.TestCase):
 
         execvp.assert_called_once_with("bash", ["bash", str(bundled_bin), *expected])
 
-    def test_dgs_defaults_to_animated_menu(self):
+    def test_dgs_defaults_to_terminal_menu(self):
         self.run_entrypoint(dgs_main, "dgs", [], ["dgs-menu"])
 
     def test_dgs_entrypoint_points_to_source_assets(self):
