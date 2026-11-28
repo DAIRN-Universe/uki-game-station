@@ -179,6 +179,17 @@ class DgsUiTests(unittest.TestCase):
         self.send(b"\x1b")
         self.assertEqual(self.process.wait(timeout=3), 0)
 
+    def test_redesigned_frame_borders_share_the_same_width(self):
+        output = self.start_menu(reduced_motion=True) + self.drain_output()
+        rows = self.plain_text(output).splitlines()
+        borders = [row for row in rows if row.strip().startswith("+")
+                   and row.strip().endswith("+")]
+        self.assertGreaterEqual(len(borders), 3)
+        self.assertEqual(len({len(row.strip()) for row in borders}), 1)
+        self.assertEqual(len({len(row) - len(row.lstrip()) for row in borders}), 1)
+        self.send(b"\x1b")
+        self.assertEqual(self.process.wait(timeout=3), 0)
+
     def test_16_color_terminal_uses_dark_blue_background(self):
         self.env["TERM"] = "linux"
         output = self.start_menu(reduced_motion=True)
