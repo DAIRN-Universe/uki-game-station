@@ -51,6 +51,9 @@ package() {
     # Install standalone executable and shorthand alias
     install -Dm755 bin/gamectl "$pkgdir/usr/bin/gamectl"
     install -Dm755 bin/dgs "$pkgdir/usr/bin/dgs"
+    install -Dm644 -t "$pkgdir/usr/share/uki-game-station/dgs/locales" assets/dgs/locales/*.conf
+    install -Dm644 -t "$pkgdir/usr/share/uki-game-station/dgs/sprites" assets/dgs/sprites/*.txt
+    install -Dm644 -t "$pkgdir/usr/share/uki-game-station/dgs/themes" assets/dgs/themes/*.conf
     install -Dm755 crates/depot-dl/target/release/gamectl-depot-dl "$pkgdir/usr/bin/gamectl-depot-dl"
     ln -sf gamectl "$pkgdir/usr/bin/game"
 

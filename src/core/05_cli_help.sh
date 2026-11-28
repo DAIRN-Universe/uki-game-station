@@ -8,6 +8,7 @@ gamectl - Sovereign TUI Game Manager & Launcher (Zero-Bloat)
 
 Usage:
   gamectl [menu]      Open Master Dashboard Hub TUI (alias: dashboard)
+  gamectl dgs-menu    Open the DAIRN GAME STATION animated terminal menu
   gamectl library     Open Game Library TUI directly (alias: list-ui)
   gamectl config [set <k> <v>|get <k>|list]
                       Open global configuration menu or read/write settings (~/.config/gamectl/config)

@@ -5,7 +5,7 @@ set -euo pipefail
 DGS_BIN_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 
 if [ "$#" -eq 0 ]; then
-    exec "$DGS_BIN_DIR/gamectl" dashboard
+    exec "$DGS_BIN_DIR/gamectl" dgs-menu
 fi
 
 exec "$DGS_BIN_DIR/gamectl" "$@"

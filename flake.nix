@@ -59,9 +59,12 @@
             chmod +x $out/bin/gamectl
             cp bin/dgs $out/bin/dgs
             chmod +x $out/bin/dgs
+            mkdir -p $out/share/uki-game-station/dgs
+            cp -R assets/dgs/. $out/share/uki-game-station/dgs/
             ln -sf ${depotDl}/bin/gamectl-depot-dl $out/bin/gamectl-depot-dl
             wrapProgram $out/bin/gamectl \
-              --prefix PATH : "$out/bin:${pkgs.lib.makeBinPath runtimeDeps}"
+              --prefix PATH : "$out/bin:${pkgs.lib.makeBinPath runtimeDeps}" \
+              --set DGS_ASSET_DIR "$out/share/uki-game-station/dgs"
             ln -sf gamectl $out/bin/game
 
             cp completions/gamectl.bash $out/share/bash-completion/completions/gamectl

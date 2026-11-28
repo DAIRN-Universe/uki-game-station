@@ -63,3 +63,8 @@ include = ["gamectl_runner*"]
 
 [tool.setuptools.package-data]
 gamectl_runner = ["bin/gamectl"]
+
+[tool.setuptools.data-files]
+"share/uki-game-station/dgs/locales" = ["assets/dgs/locales/*.conf"]
+"share/uki-game-station/dgs/sprites" = ["assets/dgs/sprites/*.txt"]
+"share/uki-game-station/dgs/themes" = ["assets/dgs/themes/*.conf"]

@@ -385,6 +385,22 @@ else
     echo "[VERIFIED] Commands installed: $BIN_DIR/dgs, $BIN_DIR/gamectl (alias: $BIN_DIR/game)"
 fi
 
+# Install the external DGS UI resources for remote standalone installations.
+DGS_ASSET_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/dgs/assets"
+if [ "$DRY_RUN" = true ]; then
+    echo "[INFO] [DRY-RUN] Would install DGS locales, sprites, and theme to: $DGS_ASSET_DIR"
+elif [ "$IS_LOCAL" != true ]; then
+    for asset in \
+        assets/dgs/locales/en.conf assets/dgs/locales/ru.conf assets/dgs/locales/kk.conf \
+        assets/dgs/sprites/idle.txt assets/dgs/sprites/blink.txt assets/dgs/sprites/fly.txt \
+        assets/dgs/themes/retro.conf; do
+        asset_target="$DGS_ASSET_DIR/${asset#assets/dgs/}"
+        mkdir -p "$(dirname -- "$asset_target")"
+        curl -fsSL "$REPO_RAW_URL/$asset" -o "$asset_target"
+    done
+    echo "[VERIFIED] DGS UI resources installed: $DGS_ASSET_DIR"
+fi
+
 # Install shell autocompletion
 if [ "$DRY_RUN" = true ]; then
     echo "[INFO] [DRY-RUN] Would install bash completion to: $COMPLETION_DIR/gamectl"

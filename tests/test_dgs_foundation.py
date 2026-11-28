@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Verify the DAIRN GAME STATION entry point preserves gamectl behavior."""
+import os
 import sys
-from pathlib import Path
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 
@@ -23,8 +24,14 @@ class DgsEntryPointTests(unittest.TestCase):
 
         execvp.assert_called_once_with("bash", ["bash", str(bundled_bin), *expected])
 
-    def test_dgs_defaults_to_existing_dashboard(self):
-        self.run_entrypoint(dgs_main, "dgs", [], ["dashboard"])
+    def test_dgs_defaults_to_animated_menu(self):
+        self.run_entrypoint(dgs_main, "dgs", [], ["dgs-menu"])
+
+    def test_dgs_entrypoint_points_to_source_assets(self):
+        with patch.dict(os.environ):
+            os.environ.pop("DGS_ASSET_DIR", None)
+            self.run_entrypoint(dgs_main, "dgs", [], ["dgs-menu"])
+            self.assertEqual(os.environ["DGS_ASSET_DIR"], str(ROOT / "assets" / "dgs"))
 
     def test_dgs_passes_cli_arguments_without_shell_interpolation(self):
         arguments = ["launch", "/tmp/a game; echo unsafe"]

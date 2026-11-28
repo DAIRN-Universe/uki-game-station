@@ -56,8 +56,15 @@ def main() -> None:
 
 
 def dgs_main() -> None:
-    """Entrypoint opening the existing gamectl dashboard by default."""
-    _run(sys.argv[1:] or ["dashboard"], "dgs")
+    """Entrypoint opening the DAIRN GAME STATION menu by default."""
+    asset_dir = Path(__file__).parent / "assets" / "dgs"
+    if not asset_dir.is_dir():
+        asset_dir = Path(__file__).resolve().parents[2] / "assets" / "dgs"
+    if not asset_dir.is_dir():
+        asset_dir = Path(sys.prefix) / "share" / "uki-game-station" / "dgs"
+    if asset_dir.is_dir():
+        os.environ.setdefault("DGS_ASSET_DIR", str(asset_dir))
+    _run(sys.argv[1:] or ["dgs-menu"], "dgs")
 
 
 if __name__ == "__main__":

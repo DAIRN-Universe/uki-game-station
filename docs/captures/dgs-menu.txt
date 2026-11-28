@@ -1,0 +1,20 @@
+DAIRN GAME STATION — English, reduced-motion mode
+100 columns × 30 rows; ANSI color and screen-control sequences omitted.
+
+                                      *    .      +    .     *
+
+                                         DAIRN GAME STATION
+                                    RETRO TERMINAL GAME CONSOLE
+
+                                             /)   /)
+                                            (  o o  )
+                                             \  ^  /
+                                            /|     |\
+                                           (_|     |_)
+   > 1. GAME COLLECTION
+     2. DAIRN GAMES
+     3. SYSTEM MONITOR
+     4. SETTINGS
+     5. EXIT
+
+                             ARROWS: MOVE    ENTER: SELECT    ESC: EXIT

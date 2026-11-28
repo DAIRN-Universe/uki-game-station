@@ -4,3 +4,6 @@ include src/gamectl_runner/bin/gamectl
 include bin/dgs
 include dgs.desktop
 include DGS-01.md
+recursive-include assets/dgs *.conf *.txt
+include DGS-02.md
+recursive-include docs/captures *.txt

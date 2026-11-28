@@ -111,6 +111,9 @@ case "${1:-}" in
     dashboard|menu|--dashboard)
         dashboard_menu
         ;;
+    dgs-menu)
+        dgs_menu
+        ;;
     library|list-ui)
         library_menu true
         ;;

@@ -32,6 +32,7 @@ mkdir -p "$WORK_DIR/usr/share/bash-completion/completions"
 mkdir -p "$WORK_DIR/usr/share/applications"
 mkdir -p "$WORK_DIR/usr/share/doc/$PKG_NAME"
 mkdir -p "$WORK_DIR/usr/share/licenses/$PKG_NAME"
+mkdir -p "$WORK_DIR/usr/share/uki-game-station/dgs"
 
 cat << EOF > "$WORK_DIR/DEBIAN/control"
 Package: gamectl
@@ -57,6 +58,7 @@ fi
 cp "$PROJECT_ROOT/bin/gamectl" "$WORK_DIR/usr/bin/gamectl"
 chmod 755 "$WORK_DIR/usr/bin/gamectl"
 install -Dm755 "$PROJECT_ROOT/bin/dgs" "$WORK_DIR/usr/bin/dgs"
+cp -R "$PROJECT_ROOT/assets/dgs/." "$WORK_DIR/usr/share/uki-game-station/dgs/"
 if [ -f "$PROJECT_ROOT/bin/gamectl-depot-dl" ]; then
     cp "$PROJECT_ROOT/bin/gamectl-depot-dl" "$WORK_DIR/usr/bin/gamectl-depot-dl"
     chmod 755 "$WORK_DIR/usr/bin/gamectl-depot-dl"
