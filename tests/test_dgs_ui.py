@@ -120,12 +120,28 @@ class DgsUiTests(unittest.TestCase):
         self.assertEqual(self.process.wait(timeout=3), 0)
         self.assertEqual(termios.tcgetattr(self.slave), self.original_termios)
 
+    def test_idle_animation_updates_only_dirty_rows(self):
+        self.start_menu()
+        self.drain_output()
+        time.sleep(0.45)
+        output = self.drain_output()
+
+        self.assertNotIn(b"\x1b[2J", output)
+        self.assertNotIn(b"\x1b[J", output)
+        self.assertRegex(output, rb"\x1b\[\d+;1H")
+        self.assertIn(b"\x1b[K", output)
+        self.assertNotIn(b"RETRO TERMINAL GAME CONSOLE", output)
+        self.assertIn(b"   >  1. GAME COLLECTION", output)
+        self.assertIn(b"   >> 1. GAME COLLECTION", output)
+
     def test_monitor_uses_deferred_values_and_returns_to_menu(self):
         self.start_menu()
+        self.drain_output()
         self.send(b"\x1b[B")
         self.send(b"\x1b[B")
         self.send(b"\r")
         monitor = self.read_until(b"CPU: N/A")
+        self.assertIn(b"\x1b[2J", monitor)
         self.assertIn(b"CPU: N/A", monitor)
         self.assertIn(b"planned for Phase 3", monitor)
 
@@ -136,8 +152,7 @@ class DgsUiTests(unittest.TestCase):
         self.assertEqual(termios.tcgetattr(self.slave), self.original_termios)
 
     def test_kazakh_locale_is_rendered(self):
-        self.start_menu(language="kk")
-        output = self.read_until("ОЙЫНДАР ЖИНАҒЫ".encode())
+        output = self.start_menu(language="kk") + self.drain_output()
         self.assertIn("ЖҮЙЕ МОНИТОРЫ".encode(), output)
         self.send(b"\x1b")
         self.assertEqual(self.process.wait(timeout=3), 0)
@@ -157,10 +172,14 @@ class DgsUiTests(unittest.TestCase):
 
     def test_resize_and_sigterm_leave_terminal_restored(self):
         self.start_menu()
+        self.drain_output()
         fcntl.ioctl(self.slave, termios.TIOCSWINSZ,
                     struct.pack("HHHH", 20, 70, 0, 0))
         self.process.send_signal(signal.SIGWINCH)
-        time.sleep(0.2)
+        resized = self.read_until(b"\x1b[2J", timeout=1)
+        self.assertEqual(resized.count(b"\x1b[2J"), 1)
+        time.sleep(0.25)
+        self.assertNotIn(b"\x1b[2J", self.drain_output())
         self.assertIsNone(self.process.poll())
         self.process.send_signal(signal.SIGTERM)
         self.assertEqual(self.process.wait(timeout=3), 143)

@@ -16944,8 +16944,10 @@ DGS_VIEW="main"
 DGS_STATUS=""
 DGS_SAVED_STTY=""
 DGS_PENDING_EXIT=0
+DGS_RENDERED_VIEW=""
 declare -A DGS_STRINGS=()
 declare -A DGS_THEME=()
+declare -a DGS_PREVIOUS_FRAME=()
 
 dgs_find_assets() {
     local binary_dir
@@ -17107,7 +17109,7 @@ dgs_draw_menu_items() {
                 cursor='>>'
             fi
             dgs_color selected
-            printf '   %s %d. %s' "$cursor" "$((i + 1))" "${labels[$i]}"
+            printf '   %-2s %d. %s' "$cursor" "$((i + 1))" "${labels[$i]}"
             dgs_color reset
             printf '\n'
         else
@@ -17153,9 +17155,7 @@ dgs_draw_monitor() {
     dgs_center "$(dgs_text press_return)"
 }
 
-dgs_render() {
-    dgs_terminal_size
-    printf '\033[H\033[2J'
+dgs_render_content() {
     dgs_draw_background
     dgs_color logo
     if [ "$DGS_REDUCED_MOTION" -eq 0 ] && [ $((DGS_FRAME % 2)) -eq 1 ]; then
@@ -17191,7 +17191,44 @@ dgs_render() {
         dgs_center "$DGS_STATUS"
         dgs_color reset
     fi
-    printf '\033[J'
+}
+
+dgs_render() {
+    dgs_terminal_size
+    local frame force_redraw=0 updates="" i row_count
+    local -a current_frame=()
+    if [ "$DGS_RESIZED" -eq 1 ]; then
+        force_redraw=1
+        DGS_RESIZED=0
+    fi
+    if [ "${#DGS_PREVIOUS_FRAME[@]}" -eq 0 ] ||
+        [ "$DGS_RENDERED_VIEW" != "$DGS_VIEW" ]; then
+        force_redraw=1
+    fi
+
+    frame="$(dgs_render_content)"
+    mapfile -t current_frame <<< "$frame"
+    row_count="${#current_frame[@]}"
+    if [ "${#DGS_PREVIOUS_FRAME[@]}" -gt "$row_count" ]; then
+        row_count="${#DGS_PREVIOUS_FRAME[@]}"
+    fi
+
+    if [ "$force_redraw" -eq 1 ]; then
+        printf '\033[H\033[2J%s' "$frame"
+    else
+        for ((i = 0; i < row_count; i++)); do
+            if [ "$i" -ge "${#current_frame[@]}" ]; then
+                printf -v updates '%s\033[%d;1H\033[K' "$updates" "$((i + 1))"
+            elif [ "$i" -ge "${#DGS_PREVIOUS_FRAME[@]}" ] ||
+                [ "${current_frame[$i]}" != "${DGS_PREVIOUS_FRAME[$i]}" ]; then
+                printf -v updates '%s\033[%d;1H%s\033[K' \
+                    "$updates" "$((i + 1))" "${current_frame[$i]}"
+            fi
+        done
+        [ -n "$updates" ] && printf '%s' "$updates"
+    fi
+    DGS_PREVIOUS_FRAME=("${current_frame[@]}")
+    DGS_RENDERED_VIEW="$DGS_VIEW"
 }
 
 dgs_read_key() {
@@ -17350,6 +17387,9 @@ dgs_menu() {
     DGS_STATUS=""
     DGS_FRAME=0
     DGS_PENDING_EXIT=0
+    DGS_RESIZED=1
+    DGS_RENDERED_VIEW=""
+    DGS_PREVIOUS_FRAME=()
     DGS_SAVED_STTY="$(stty -g 2>/dev/null || true)"
     enter_tui_screen
     if [ "${GAMECTL_IN_ALT_SCREEN:-0}" -ne 1 ] ||
@@ -17378,7 +17418,6 @@ dgs_menu() {
             esac
         fi
         if [ "$DGS_REDUCED_MOTION" -eq 0 ]; then DGS_FRAME=$((DGS_FRAME + 1)); fi
-        DGS_RESIZED=0
     done
     trap - INT TERM WINCH
     exit_tui_screen
